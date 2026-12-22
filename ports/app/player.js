@@ -1,7 +1,7 @@
-// ports/app/player.js v1.9.11 | author: Peter | copyright (c) 2026 Peter
+// ports/app/player.js v1.9.16 | author: Peter | copyright (c) 2026 Peter
 // created: 2026-12-15T19:20:51+08:00
-// updated: 2026-12-17T10:11:53+08:00
-// desc: 在 Apple 关于页展示可离线阅读、切换语言的隐私政策。
+// updated: 2026-12-22T18:11:40+08:00
+// desc: 按输出采样率划分桌面频谱，让黄色高音柱响应常见压缩音频的高频变化。
 
 const audio = $('audio'),
   repeatKeys = ['repeat_off', 'repeat_all', 'repeat_one', 'repeat_shuffle']
@@ -14,6 +14,7 @@ let generation = 0,
   ctx,
   fft,
   samples,
+  bandEdges,
   lastWrite = 0
 let levels = Array(18).fill(0),
   pauseAt = -1000,
@@ -151,7 +152,26 @@ function playbackFailed(message) {
   stateChanged(false)
   notice(message)
 }
-/** Render 18 bands of half-height segments, with a separate yellow treble band. @param {number} now Frame timestamp. @returns {void} @throws None. */
+/**
+ * Map 17 logarithmic bands and a yellow treble band to contiguous FFT bins.
+ * @param {number} sampleRate AudioContext output rate in Hz.
+ * @param {number} bins Analyser frequencyBinCount for the 1024-point FFT.
+ * @returns {number[]} Exclusive upper bounds, skipping DC and including the last bin.
+ * @throws None.
+ */
+function spectrumEdges(sampleRate, bins) {
+  // At low output rates reserve the upper third instead of exceeding Nyquist.
+  const treble = Math.ceil(Math.min(8000 * 2 * bins / sampleRate, bins * 2 / 3))
+  const edges = []
+  let start = 1
+  for (let i = 1; i <= 17; i++) {
+    start = Math.max(start + 1, Math.round(treble ** (i / 17)))
+    edges.push(start)
+  }
+  return [...edges, bins]
+}
+
+/** Render desktop FFT or native Apple levels with a separate yellow treble band. @param {number} now Frame timestamp. @returns {void} @throws None. */
 function spectrum(now) {
   raf = 0
   if (!db.eq) return
@@ -161,11 +181,13 @@ function spectrum(now) {
   let start = 1
   const scale = Math.max(0, Math.min(1, 1 - (now - pauseAt) / 500))
   for (let i = 0; i < 18; i++) {
-    const end = Math.max(start + 1, Math.round(511 ** ((i + 1) / 18)))
-    let peak = 0
-    if (samples) for (let k = start; k < end; k++) peak = Math.max(peak, samples[k])
-    start = end
     if (playing) {
+      let peak = 0
+      if (samples) {
+        const end = bandEdges[i]
+        for (let k = start; k < end; k++) peak = Math.max(peak, samples[k])
+        start = end
+      }
       const value = apple
         ? (nativeLevels?.[i] ??
           0.38 + 0.28 * Math.sin(now / 330 + i * 0.76) + 0.09 * Math.cos(now / 240 + i))
@@ -288,7 +310,7 @@ async function load(list, id, autoplay, at) {
     if (gen === generation) playbackFailed(t('err_undecodable'))
   }
 }
-/** Start the current audio engine. @returns {Promise<void>} Playback attempted. @throws None, player errors are displayed. */
+/** Start the current audio engine and derive FFT bands from the output rate. @returns {Promise<void>} Playback attempted. @throws None, player errors are displayed. */
 async function start() {
   const gen = generation
   stateChanged(false, true)
@@ -299,6 +321,7 @@ async function start() {
       fft = ctx.createAnalyser()
       fft.fftSize = 1024
       samples = new Uint8Array(fft.frequencyBinCount)
+      bandEdges = spectrumEdges(ctx.sampleRate, fft.frequencyBinCount)
       ctx.createMediaElementSource(audio).connect(fft)
       fft.connect(ctx.destination)
     }

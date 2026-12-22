@@ -1,7 +1,7 @@
-// ports/tests/smoke.cjs v1.9.12 | author: Peter | copyright (c) 2026 Peter
+// ports/tests/smoke.cjs v1.9.16 | author: Peter | copyright (c) 2026 Peter
 // created: 2026-12-15T19:20:51+08:00
-// updated: 2026-12-18T15:14:36+08:00
-// desc: 增加 iPhone X 逻辑分辨率与安全区的播放按钮可用性检查。
+// updated: 2026-12-22T18:11:40+08:00
+// desc: 验证不同采样率的频段边界，以及高音信号在黄色柱的实际绘制和暂停回落。
 
 const fs = require('node:fs/promises')
 const path = require('node:path')
@@ -9,7 +9,7 @@ const assert = require('node:assert/strict')
 /** Wait for the renderer. @param {number} n Milliseconds. @returns {Promise<void>} Timer. @throws None. */
 const delay = (n) => new Promise((r) => setTimeout(r, n))
 /**
- * Exercise iPhone X safe areas, the privacy reader, work identity, playback, tablet columns and both phone orientations in an isolated profile.
+ * Exercise treble rendering, iPhone X safe areas, the privacy reader, work identity, playback, tablet columns and both phone orientations in an isolated profile.
  * @param {Electron.BrowserWindow} win Test window.
  * @param {Function} mini Mini window accessor.
  * @param {Electron.App} app Test runtime.
@@ -52,6 +52,30 @@ module.exports = async function smoke(win, mini, app, native) {
     await delay(550)
     await snap('eq')
     await snap('widget', mini())
+    for (const rate of [16000, 44100, 48000, 96000, 192000]) {
+      const edges = await run('spectrumEdges(' + rate + ',512)')
+      assert.equal(edges.length, 18)
+      assert.equal(edges[17], 512)
+      assert.equal(edges[16], Math.ceil(Math.min(8000 * 1024 / rate, 512 * 2 / 3)))
+      assert(edges.every((edge, i) => edge > (edges[i - 1] ?? 1)))
+    }
+    const treble = await run(`(() => {
+      const original = fft.getByteFrequencyData
+      const previous = levels.slice()
+      const draw = (hz) => {
+        fft.getByteFrequencyData = data => {
+          data.fill(0)
+          data[Math.round(hz * fft.fftSize / ctx.sampleRate)] = 180
+        }
+        levels.fill(0)
+        cancelAnimationFrame(raf)
+        spectrum(performance.now())
+        return [...$('eq').getContext('2d').getImageData(818, 307, 1, 1).data]
+      }
+      try { return [draw(1000), draw(10000)] }
+      finally { fft.getByteFrequencyData = original; levels = previous }
+    })()`)
+    assert.deepEqual(treble, [[30, 48, 54, 255], [255, 220, 50, 255]])
     assert.equal(await run('levels.length===18 && Math.max(...levels)>2'), true)
     await run("document.getElementById('toggle').click()", mini())
     await wait('!playing')
