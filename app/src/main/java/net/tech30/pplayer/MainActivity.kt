@@ -1,7 +1,7 @@
-// MainActivity.kt v1.9.18 | author: Peter | copyright (c) 2026 Peter
+// MainActivity.kt v1.9.23 | author: Peter | copyright (c) 2026 Peter
 // created: 2026-12-13T15:00+08:00
-// updated: 2026-12-23T14:26:32+08:00
-// desc: 在播放页接入片头片尾设置，离开页面时恢复列表规则。
+// updated: 2026-12-23T15:21:18+08:00
+// desc: 管理播放界面并将关于页邮箱调整到版权之前。
 
 package net.tech30.pplayer
 
@@ -380,7 +380,7 @@ class MainActivity : Activity() {
     private fun appVersion(): String = BuildConfig.VERSION_NAME
 
     /**
-     * 展示版本、作品编号和源码指纹，支持的桌面可快捷添加组件。
+     * 按邮箱、版权顺序展示联系与归属信息，以及版本、作品编号和源码指纹，支持的桌面可快捷添加组件。
      * @return Unit，无参数，无额外异常。
      */
     private fun showAboutDialog() {
@@ -392,8 +392,8 @@ class MainActivity : Activity() {
             getString(R.string.about_description, BuildConfig.APP_DESCRIPTION),
             getString(R.string.about_version, appVersion()),
             getString(R.string.about_updated, BuildConfig.APP_UPDATED.substringBefore('T')),
-            getString(R.string.about_copyright, BuildConfig.APP_COPYRIGHT),
             getString(R.string.about_email),
+            getString(R.string.about_copyright, BuildConfig.APP_COPYRIGHT),
             "",
             getString(R.string.about_work_id) + " · " + BuildConfig.WORK_ID,
             getString(R.string.about_source_hash) + " · " + BuildConfig.SOURCE_SHA256.take(16),

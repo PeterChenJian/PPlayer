@@ -1,7 +1,7 @@
-// ports/app/player.js v1.9.22 | author: Peter | copyright (c) 2026 Peter
+// ports/app/player.js v1.9.23 | author: Peter | copyright (c) 2026 Peter
 // created: 2026-12-15T19:20:51+08:00
-// updated: 2026-12-23T15:18:48+08:00
-// desc: 单行显示窄屏频点与 HIGH，暂停后保持峰值再匀速下降。
+// updated: 2026-12-23T15:21:18+08:00
+// desc: 管理播放界面并将关于页邮箱调整到版权之前。
 
 const audio = $('audio'),
   repeatKeys = ['repeat_off', 'repeat_all', 'repeat_one', 'repeat_shuffle']
@@ -498,7 +498,7 @@ function attachPrivacyPolicy() {
   footer.prepend(policy)
 }
 
-/** Bind playback controls and refresh frequency captions when the stage resizes. @returns {Promise<void>} Ready. @throws Error if native host is unavailable. */
+/** Bind playback controls, list email before copyright in About and refresh frequency captions when the stage resizes. @returns {Promise<void>} Ready. @throws Error if native host is unavailable. */
 async function boot() {
   if (window.pplayerDevice === 'phone') usePhoneLayout()
   host.listen(nativeEvent)
@@ -572,8 +572,8 @@ async function boot() {
         t('about_description', info.description),
         t('about_version', info.version),
         t('about_updated', info.updated.slice(0, 10)),
-        t('about_copyright', info.copyright),
         t('about_email'),
+        t('about_copyright', info.copyright),
         '',
         t('about_work_id') + ' · ' + info.workId,
         t('about_source_hash') + ' · ' + info.sourceSha256.slice(0, 16),
