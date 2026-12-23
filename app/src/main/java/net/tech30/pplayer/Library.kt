@@ -1,7 +1,7 @@
-// Library.kt v1.9.9 | author: Peter | copyright (c) 2026 Peter
+// Library.kt v1.9.18 | author: Peter | copyright (c) 2026 Peter
 // created: 2026-12-13T15:00+08:00
-// updated: 2026-12-17T09:15:30+08:00
-// desc: 将已去重的批次追加到目标列表，原子保存快照，避免反复解析全表 URI。
+// updated: 2026-12-23T14:26:32+08:00
+// desc: 按播放列表保存和迁移片头片尾秒数，旧数据默认完整播放。
 
 package net.tech30.pplayer
 
@@ -81,6 +81,8 @@ data class PlaylistModel(
     /** 该列表的排序偏好；默认名称正序。 */
     var sortKey: SortKey = SortKey.NAME,
     var sortAscending: Boolean = true,
+    var introSec: Int = 0,
+    var outroSec: Int = 0,
 ) {
     /** 按当前偏好返回视图（不改动底层顺序）。 */
     fun sortedTracks(): List<Track> {
@@ -93,7 +95,10 @@ data class PlaylistModel(
         return if (sortAscending) ordered else ordered.asReversed()
     }
 
+    /** 保存列表及片头片尾秒数。@return 列表对象 @throws org.json.JSONException 编码失败。 */
     fun toJson(): JSONObject = JSONObject().apply {
+        put("introSec", introSec)
+        put("outroSec", outroSec)
         put("id", id)
         put("name", name)
         put("sortKey", sortKey.name)
@@ -102,6 +107,7 @@ data class PlaylistModel(
     }
 
     companion object {
+        /** 还原列表，旧版默认完整播放。@param o 列表数据 @return 有效列表或 null @throws org.json.JSONException 数据格式错误。 */
         fun fromJson(o: JSONObject): PlaylistModel? {
             val id = o.optString("id")
             if (id.isEmpty()) return null
@@ -122,6 +128,8 @@ data class PlaylistModel(
                 sortKey,
                 // 缺省即「正序」，与需求默认值一致
                 if (o.has("sortAscending")) o.getBoolean("sortAscending") else true,
+                o.optInt("introSec").coerceAtLeast(0),
+                o.optInt("outroSec").coerceAtLeast(0),
             )
         }
     }

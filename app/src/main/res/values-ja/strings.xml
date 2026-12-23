@@ -1,7 +1,7 @@
-<!-- app/src/main/res/values-ja/strings.xml v1.9.10 | author: Peter | copyright (c) 2026 Peter
+<!-- app/src/main/res/values-ja/strings.xml v1.9.18 | author: Peter | copyright (c) 2026 Peter
      created: 2026-12-13T15:00+08:00
-     updated: 2026-12-17T09:28:39+08:00
-     desc: 为关于页提供作品编号与源码指纹的本地化标签。 -->
+     updated: 2026-12-23T14:26:32+08:00
+     desc: 本地化列表片头片尾标记、微调和应用范围提示。 -->
 <resources>
     <string name="app_name">PPlayer</string>
     <string name="play">再生</string>
@@ -97,4 +97,19 @@
     <string name="import_done">取り込み完了</string>
     <string name="about_work_id">作品 ID</string>
     <string name="about_source_hash">ソース指紋</string>
+    <string name="trim">冒頭と末尾</string>
+    <string name="trim_title">冒頭と末尾をスキップ</string>
+    <string name="trim_intro">冒頭を除く</string>
+    <string name="trim_outro">末尾を除く</string>
+    <string name="trim_start">開始点に設定</string>
+    <string name="trim_end">終了点に設定</string>
+    <string name="trim_reset">リセット</string>
+    <string name="trim_apply">リストに適用（%1$d 件）</string>
+    <string name="trim_scope">「%3$s」の各曲で冒頭 %1$s と末尾 %2$s をスキップします。</string>
+    <string name="trim_invalid">開始点は終了点より前にしてください</string>
+    <string name="trim_seek">ドラッグして移動</string>
+    <string name="trim_range">再生範囲</string>
+    <string name="trim_badge">冒頭 %1$s · 末尾 %2$s</string>
+    <string name="trim_less">1秒減らす</string>
+    <string name="trim_more">1秒増やす</string>
 </resources>

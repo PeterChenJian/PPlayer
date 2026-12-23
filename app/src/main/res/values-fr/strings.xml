@@ -1,7 +1,7 @@
-<!-- app/src/main/res/values-fr/strings.xml v1.9.10 | author: Peter | copyright (c) 2026 Peter
+<!-- app/src/main/res/values-fr/strings.xml v1.9.18 | author: Peter | copyright (c) 2026 Peter
      created: 2026-12-13T15:00+08:00
-     updated: 2026-12-17T09:28:39+08:00
-     desc: 为关于页提供作品编号与源码指纹的本地化标签。 -->
+     updated: 2026-12-23T14:26:32+08:00
+     desc: 本地化列表片头片尾标记、微调和应用范围提示。 -->
 <resources>
     <string name="app_name">PPlayer</string>
     <string name="play">Lecture</string>
@@ -97,4 +97,19 @@
     <string name="import_done">Import terminé</string>
     <string name="about_work_id">ID de l’œuvre</string>
     <string name="about_source_hash">Empreinte du code</string>
+    <string name="trim">Début et fin</string>
+    <string name="trim_title">Passer le début et la fin</string>
+    <string name="trim_intro">Début à passer</string>
+    <string name="trim_outro">Fin à passer</string>
+    <string name="trim_start">Début ici</string>
+    <string name="trim_end">Fin ici</string>
+    <string name="trim_reset">Réinitialiser</string>
+    <string name="trim_apply">Appliquer à la liste (%1$d)</string>
+    <string name="trim_scope">Ignorer %1$s au début et %2$s à la fin de chaque piste de « %3$s ».</string>
+    <string name="trim_invalid">Le début doit précéder la fin</string>
+    <string name="trim_seek">Faire glisser</string>
+    <string name="trim_range">Plage de lecture</string>
+    <string name="trim_badge">Début %1$s · Fin %2$s</string>
+    <string name="trim_less">Retirer une seconde</string>
+    <string name="trim_more">Ajouter une seconde</string>
 </resources>

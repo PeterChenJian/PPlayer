@@ -1,7 +1,7 @@
-// PlaybackService.kt v1.9.8 | author: Peter | copyright (c) 2026 Peter
+// PlaybackService.kt v1.9.18 | author: Peter | copyright (c) 2026 Peter
 // created: 2026-12-14T15:38:00+08:00
-// updated: 2026-12-16T08:31:54+08:00
-// desc: 管理本地音源生命周期、加载状态和独立续播记录，移除远端解析与缓存回退。
+// updated: 2026-12-23T14:26:32+08:00
+// desc: 按所在列表处理后台续播、切集和循环，编辑时允许完整试听。
 
 package net.tech30.pplayer
 
@@ -45,6 +45,44 @@ class PlaybackService : Service() {
     private var savedDuration = 0
     val positionMs get() = if (player.isPrepared) player.positionMs else pendingPosition
     val durationMs get() = if (player.isPrepared) player.durationMs else savedDuration
+
+    var previewing = false
+        private set
+
+    /** 计算当前正文的毫秒边界，短文件或试听时完整播放。@return 起止时间，无异常。 */
+    private fun bounds(): Pair<Int, Int> {
+        val duration = durationMs
+        val list = Library.get(this).playlist(listId)
+        if (previewing || list == null || (list.introSec.toLong() + list.outroSec) * 1000 >= duration)
+            return 0 to duration
+        return list.introSec * 1000 to duration - list.outroSec * 1000
+    }
+
+    /** 恢复正文内的进度，片头及已跳过的片尾回到正文起点。@param at 原位置毫秒 @return 有效进度，无异常。 */
+    private fun resumeAt(at: Int): Int {
+        val (start, end) = bounds()
+        return if (at < start || (end < durationMs && at >= end)) start else at
+    }
+
+    /** 临时解除区间限制以试听，关闭时恢复当前列表设置。@param enabled 是否试听 @return Unit，无异常。 */
+    fun preview(enabled: Boolean) {
+        previewing = enabled
+        val at = positionMs
+        if (!enabled && player.isPrepared && at != resumeAt(at)) player.seekTo(resumeAt(at))
+        publish()
+    }
+
+    private val tailCheck = object : Runnable {
+        /** 按倍速估算剩余时间，实际进度达到片尾才切换。@return Unit，无异常。 */
+        override fun run() {
+            if (!playRequested || !player.isPrepared || previewing) return
+            val end = bounds().second
+            if (end >= durationMs) return
+            val remaining = end - positionMs
+            if (remaining <= 0) advance(automatic = true)
+            else mainHandler.postDelayed(this, (remaining / player.speed).toLong().coerceIn(20L, 3000L))
+        }
+    }
 
     private val checkpoint = object : Runnable {
         /** 定期保存进度，组件已移除时间显示，无需定时刷新。返回 Unit，无异常。 */
@@ -122,7 +160,7 @@ class PlaybackService : Service() {
         } else playTrack(track, autoplay, resume = true)
     }
 
-    /** 初始化会话，异步准备成功后恢复进度再按需播放。返回 Unit，无异常。 */
+    /** 初始化会话，按正文范围续播并在试听结束时停留。返回 Unit，无异常。 */
     override fun onCreate() {
         super.onCreate()
         player = PPlayer(this)
@@ -150,7 +188,10 @@ class PlaybackService : Service() {
         player.onReady = { error ->
             if (error != null) buffering = false
             preparing = false
-            if (error == null && pendingPosition > 0) player.seekTo(pendingPosition)
+            if (error == null) {
+                pendingPosition = resumeAt(pendingPosition)
+                if (pendingPosition > 0) player.seekTo(pendingPosition)
+            }
             if (error == null && playRequested) player.play()
             if (error != null) {
                 playRequested = false
@@ -160,7 +201,10 @@ class PlaybackService : Service() {
         }
         player.onCompletion = {
             buffering = false
-            advance(automatic = true)
+            if (previewing) {
+                player.seekTo((durationMs - 100).coerceAtLeast(0))
+                pausePlayback()
+            } else advance(automatic = true)
         }
     }
 
@@ -258,8 +302,10 @@ class PlaybackService : Service() {
         publish()
     }
 
-    /** 重置音源加载状态。@return Unit，无异常。 */
+    /** 退出试听并移除旧曲目的片尾定时任务。@return Unit，无异常。 */
     private fun invalidateSource() {
+        mainHandler.removeCallbacks(tailCheck)
+        previewing = false
         preparing = false
         buffering = false
     }
@@ -281,7 +327,8 @@ class PlaybackService : Service() {
     fun advance(automatic: Boolean = false) {
         if (queue.isEmpty) return
         if (automatic && repeatMode == RepeatMode.ONE) {
-            player.rewind()
+            player.pause()
+            player.seekTo(bounds().first)
             player.play()
             publish()
             return
@@ -291,18 +338,20 @@ class PlaybackService : Service() {
         else queue.next(repeat = repeatMode != RepeatMode.OFF)
         if (next != null) playTrack(next, autoplay = true)
         else {
-            player.rewind()
+            player.pause()
+            player.seekTo(bounds().first)
             pausePlayback()
         }
     }
 
     /**
-     * 跳转到指定位置，并同步媒体会话。
+     * 在正文范围内跳转，试听允许全段定位并同步媒体会话。
      * @param positionMs 目标毫秒数
      * @return Unit，未准备时暂存，无异常
      */
     fun seek(positionMs: Int) {
-        if (player.isPrepared) pendingPosition = player.seekTo(positionMs)
+        val (start, end) = bounds()
+        if (player.isPrepared) pendingPosition = player.seekTo(positionMs.coerceIn(start, end))
         else pendingPosition = positionMs.coerceIn(0, durationMs)
         publish()
     }
@@ -322,6 +371,8 @@ class PlaybackService : Service() {
         }
         playRequested = true
         startPlaybackForeground()
+        val at = positionMs
+        if (at != resumeAt(at)) player.seekTo(resumeAt(at))
         player.play()
         publish()
     }
@@ -359,11 +410,13 @@ class PlaybackService : Service() {
     }
 
     /**
-     * 保存进度并向桌面、媒体会话和页面同步状态。
+     * 同步片尾定时任务、播放进度、桌面、会话和页面。
      * @return Unit，无异常
      * @param error 播放失败详情，正常状态为 null
      */
     private fun publish(error: String? = null) {
+        mainHandler.removeCallbacks(tailCheck)
+        if (playRequested && player.isPrepared && bounds().second < durationMs) mainHandler.post(tailCheck)
         saveProgress()
         PlaybackWidget.sync(this, playRequested)
         mainHandler.removeCallbacks(checkpoint)

@@ -1,7 +1,7 @@
-<!-- app/src/main/res/values-ko/strings.xml v1.9.10 | author: Peter | copyright (c) 2026 Peter
+<!-- app/src/main/res/values-ko/strings.xml v1.9.18 | author: Peter | copyright (c) 2026 Peter
      created: 2026-12-13T15:00+08:00
-     updated: 2026-12-17T09:28:39+08:00
-     desc: 为关于页提供作品编号与源码指纹的本地化标签。 -->
+     updated: 2026-12-23T14:26:32+08:00
+     desc: 本地化列表片头片尾标记、微调和应用范围提示。 -->
 <resources>
     <string name="app_name">PPlayer</string>
     <string name="play">재생</string>
@@ -97,4 +97,19 @@
     <string name="import_done">가져오기 완료</string>
     <string name="about_work_id">작품 ID</string>
     <string name="about_source_hash">소스 지문</string>
+    <string name="trim">시작 및 끝</string>
+    <string name="trim_title">시작 및 끝 건너뛰기</string>
+    <string name="trim_intro">시작 건너뛰기</string>
+    <string name="trim_outro">끝 건너뛰기</string>
+    <string name="trim_start">시작점 지정</string>
+    <string name="trim_end">종료점 지정</string>
+    <string name="trim_reset">초기화</string>
+    <string name="trim_apply">목록에 적용 (%1$d개)</string>
+    <string name="trim_scope">“%3$s”의 각 파일에서 처음 %1$s, 끝 %2$s 건너뛰기</string>
+    <string name="trim_invalid">시작점은 종료점보다 앞이어야 합니다</string>
+    <string name="trim_seek">드래그하여 이동</string>
+    <string name="trim_range">재생 구간</string>
+    <string name="trim_badge">시작 %1$s · 끝 %2$s</string>
+    <string name="trim_less">1초 빼기</string>
+    <string name="trim_more">1초 더하기</string>
 </resources>

@@ -1,7 +1,7 @@
-<!-- app/src/main/res/values-es/strings.xml v1.9.10 | author: Peter | copyright (c) 2026 Peter
+<!-- app/src/main/res/values-es/strings.xml v1.9.18 | author: Peter | copyright (c) 2026 Peter
      created: 2026-12-13T15:00+08:00
-     updated: 2026-12-17T09:28:39+08:00
-     desc: 为关于页提供作品编号与源码指纹的本地化标签。 -->
+     updated: 2026-12-23T14:26:32+08:00
+     desc: 本地化列表片头片尾标记、微调和应用范围提示。 -->
 <resources>
     <string name="app_name">PPlayer</string>
     <string name="play">Reproducir</string>
@@ -97,4 +97,19 @@
     <string name="import_done">Importación completa</string>
     <string name="about_work_id">ID de obra</string>
     <string name="about_source_hash">Huella del código</string>
+    <string name="trim">Inicio y final</string>
+    <string name="trim_title">Saltar inicio y final</string>
+    <string name="trim_intro">Saltar inicio</string>
+    <string name="trim_outro">Saltar final</string>
+    <string name="trim_start">Marcar inicio</string>
+    <string name="trim_end">Marcar final</string>
+    <string name="trim_reset">Restablecer</string>
+    <string name="trim_apply">Aplicar a la lista (%1$d)</string>
+    <string name="trim_scope">Omitir %1$s al inicio y %2$s al final de cada pista de «%3$s».</string>
+    <string name="trim_invalid">El inicio debe preceder al final</string>
+    <string name="trim_seek">Arrastra para buscar</string>
+    <string name="trim_range">Intervalo</string>
+    <string name="trim_badge">Inicio %1$s · Final %2$s</string>
+    <string name="trim_less">Restar un segundo</string>
+    <string name="trim_more">Añadir un segundo</string>
 </resources>

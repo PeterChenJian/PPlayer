@@ -1,7 +1,7 @@
-/* ports/app/style.css v1.9.9 | author: Peter | copyright (c) 2026 Peter
+/* ports/app/style.css v1.9.18 | author: Peter | copyright (c) 2026 Peter
    created: 2026-12-15T19:20:51+08:00
-   updated: 2026-12-17T09:11:41+08:00
-   desc: 为手机与桌面提供可触控的导入进度和取消按钮。 */
+   updated: 2026-12-23T14:26:32+08:00
+   desc: 按设备布局展示片头片尾面板、可拖动波形和应用范围。 */
 * {
   box-sizing: border-box;
 }
@@ -871,3 +871,87 @@ body.phone {
 }
 #cancelImport { min-height: 44px; padding: 0 12px; color: var(--mint); }
 #importProgress { grid-column: 1 / -1; width: 100%; height: 7px; accent-color: var(--mint); }
+
+.trim-entry, .trim-line, #trimParts {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  justify-content:space-between;
+}
+.trim-entry { max-width:100%; min-width:0; justify-content:center }
+#trim, .trim-part > button {
+  background:color-mix(in srgb,var(--mint) 11%,transparent);
+  color:var(--mint);
+  font-weight:600;
+  min-height:40px;
+  border-radius:12px;
+}
+#trim { flex-shrink:0; font-size:12px; padding:7px 12px; border-radius:24px }
+.phone .trim-entry { margin-bottom:8px; justify-content:space-between }
+.phone #album { display:block; font-size:12px; letter-spacing:0; color:var(--quiet) }
+#trimSheet {
+  --ink:#092623;
+  position:fixed;
+  inset:60px 0 0 auto;
+  margin:0;
+  width:max(344px,41.16vw);
+  max-width:100%;
+  height:calc(100dvh - 60px);
+  max-height:100dvh;
+  background:#191b22;
+  border:0;
+  border-left:1px solid var(--line);
+  border-radius:0;
+  padding:clamp(16px,2vw,30px);
+  gap:22px;
+  overflow:auto;
+  font-variant-numeric:tabular-nums;
+}
+#trimSheet::backdrop {background:#0001;backdrop-filter:none}
+#trimSheet > * {flex-shrink:0}
+.trim-caption {min-width:0}
+#trimTitle {font-size:21px}
+#trimTrack {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin-top:5px}
+#trimTrack, #trimSummary, #trimSheet span {color:var(--quiet);font-size:13px}
+#trimSheet button {min-width:40px;min-height:42px}
+#trimSheet #trimPlay, #trimSheet #trimCancel {border-radius:50%;background:#ffffff0d}
+#trimNow {font-size:18px}
+#trimLength {flex:1}
+.trim-wave {position:relative;margin:10px 0 4px}
+#trimTicks {width:100%;height:56px;display:block;color:var(--mint)}
+#trimSeek {position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize}
+.trim-wave:focus-within {outline:1px solid var(--line)}
+#trimParts {align-items:stretch}
+.trim-part {flex:1;min-width:0;border:1px solid #ffffff15;background:#ffffff06;border-radius:16px;padding:13px 10px 10px;display:flex;flex-direction:column}
+.trim-part strong {font-size:15px;flex:1}
+.trim-part .trim-line {gap:0;margin:13px 0;font-size:clamp(17px,1.8vw,22px)}
+#trimSheet .trim-part .trim-line button {background:#ffffff0b;min-width:32px;font-size:20px;padding:4px}
+.trim-scope {border-top:1px solid var(--line);padding-top:16px}
+#trimSummary {margin-top:7px;overflow-wrap:anywhere}
+.trim-actions {margin-top:auto}
+#trimReset {color:var(--quiet)}
+#trimSheet #trimApply {background:var(--mint);color:var(--ink);font-weight:650;font-size:16px;flex:1;min-height:50px;border-radius:14px}
+.phone #trimSheet {--ink:#260206;background:#211f25}
+.phone #trimSheet {
+  inset:auto 0 0;
+  width:100%;
+  height:auto;
+  max-height:calc(100dvh - env(safe-area-inset-top) - 8px);
+  border-radius:24px 24px 0 0;
+  padding:12px max(16px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
+  gap:16px;
+}
+.phone #trimSheet:before {content:'';margin:auto;width:38px;min-height:4px;background:#ffffff42;border-radius:4px}
+.phone #trimSheet::backdrop {background:#0005}
+.phone.trimming .phone-base,.phone.trimming .switch {display:none}
+.phone.trimming .deck {padding-bottom:var(--trim-height,0);display:flex}
+.phone.trimming #stage {height:auto}
+.phone #trimSheet .trim-part button, .phone #trimSheet .trim-part .trim-line button {min-height:44px}
+.phone #trimSheet .trim-part > button {color:#ff8285}
+@media (max-width:680px) {
+  #trimSheet {width:100%;inset:auto 0 0;height:auto;max-height:95dvh}
+}
+@media (max-height:500px) {
+  .phone .trim-entry {margin:0}
+  .phone #trim {min-height:30px;padding:4px 8px}
+}

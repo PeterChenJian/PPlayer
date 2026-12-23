@@ -1,7 +1,7 @@
-// ports/ios/Player.swift v1.9.9 | author: Peter | copyright (c) 2026 Peter
+// ports/ios/Player.swift v1.9.18 | author: Peter | copyright (c) 2026 Peter
 // created: 2026-12-15T19:20:51+08:00
-// updated: 2026-12-17T09:14:41+08:00
-// desc: 按需分批访问授权目录和复制音频，让 iPhone 和 iPad 可边导入边播放。
+// updated: 2026-12-23T14:26:32+08:00
+// desc: 由原生播放器在锁屏时遵守列表片尾边界并支持全段试听。
 
 import UIKit
 import WebKit
@@ -61,6 +61,7 @@ final class PlayerViewController: UIViewController, WKScriptMessageHandlerWithRe
     private var previousWidget = ""
     private var coverTask: Task<Void, Never>?
     private var transportStatus: NSKeyValueObservation?
+    private var pendingStart: Bool?
     private var itemStatus: NSKeyValueObservation?
 
     /// Selects the interface by device family before loading playback controls.
@@ -140,19 +141,21 @@ final class PlayerViewController: UIViewController, WKScriptMessageHandlerWithRe
         emit(["command": key])
     }
 
-    /// Start native playback after an explicit command.
+    /// Start playback or queue the request while resolving the playable interval.
     /// - Returns: Void. Reports audio-session failures to the player.
     private func begin() {
+        if pendingStart != nil { pendingStart = true; return }
         do {
             try AVAudioSession.sharedInstance().setActive(true)
             player.play()
         } catch { emit(["gen": generation, "error": true]) }
     }
 
-    /// Publish current time and lock-screen metadata, plus local frequency samples when visible.
+    /// Publish current time and lock-screen metadata once playback bounds are known.
     /// - Returns: Void. Does not throw.
     private func tick() {
         guard let item = player.currentItem, generation >= 0 else { return }
+        guard pendingStart == nil else { return }
         let length = item.duration.seconds
         let now = player.currentTime().seconds
         guard now.isFinite else {
@@ -172,8 +175,8 @@ final class PlayerViewController: UIViewController, WKScriptMessageHandlerWithRe
         ]
     }
 
-    /// Prepare a built-in or imported local track.
-    /// - Parameter a: Selection, generation, position and autoplay intent.
+    /// Prepare a local file and apply the playlist bounds after AVFoundation resolves duration.
+    /// - Parameter a: Selection, generation, position, intro and outro seconds and autoplay intent.
     /// - Returns: Void.
     /// - Throws: Invalid identifiers, unavailable files or restricted URLs.
     private func load(_ a: [String: Any]) throws {
@@ -209,8 +212,27 @@ final class PlayerViewController: UIViewController, WKScriptMessageHandlerWithRe
         completion = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
             self?.emit(["gen": current, "ended": true])
         }
+        let intro = a["intro"] as? Double ?? 0
+        let outro = a["outro"] as? Double ?? 0
+        let at = a["at"] as? Double ?? 0
+        pendingStart = a["autoplay"] as? Bool ?? false
         itemStatus = item.observe(\.status, options: [.new]) { [weak self] item, _ in
-            if item.status == .failed {
+            if item.status == .readyToPlay {
+                DispatchQueue.main.async {
+                    guard let self, self.generation == current, self.player.currentItem === item else { return }
+                    let length = item.duration.seconds
+                    guard let autoplay = self.pendingStart else { return }
+                    self.pendingStart = nil
+                    let valid = length.isFinite && length > intro + outro
+                    let start = valid && (at < intro || (outro > 0 && at >= length - outro)) ? intro : at
+                    self.setOutro(valid ? outro : 0)
+                    if start > 0 {
+                        self.player.seek(to: CMTime(seconds: start, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+                    }
+                    if autoplay { self.begin() }
+                    self.tick()
+                }
+            } else if item.status == .failed {
                 DispatchQueue.main.async {
                     guard let self, self.generation == current, self.player.currentItem === item else { return }
                     self.emit(["gen": current, "error": true])
@@ -219,12 +241,19 @@ final class PlayerViewController: UIViewController, WKScriptMessageHandlerWithRe
         }
         player.defaultRate = (a["speed"] as? NSNumber)?.floatValue ?? 1
         player.replaceCurrentItem(with: item)
-        let at = a["at"] as? Double ?? 0
-        if at > 0 { player.seek(to: CMTime(seconds: at, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) }
-        if a["autoplay"] as? Bool == true { begin() }
     }
 
-    /// Bridge only the application's explicit host operations.
+    /// Bound playback in AVFoundation so a locked screen does not delay the outro.
+    /// - Parameter seconds: Tail length to omit, or zero to audition the whole file.
+    /// - Returns: Void. Does not throw.
+    private func setOutro(_ seconds: Double) {
+        guard let item = player.currentItem else { return }
+        let length = item.duration.seconds
+        item.forwardPlaybackEndTime = seconds > 0 && length.isFinite && seconds < length
+            ? CMTime(seconds: length - seconds, preferredTimescale: 600) : .invalid
+    }
+
+    /// Serve playback, waveform previews, editor boundaries and local file operations.
     /// - Parameters:
     ///   - userContentController: Player message channel.
     ///   - message: Action and JSON arguments.
@@ -244,6 +273,7 @@ final class PlayerViewController: UIViewController, WKScriptMessageHandlerWithRe
                 player.defaultRate = (a["speed"] as? NSNumber)?.floatValue ?? 1
                 if player.timeControlStatus != .paused { player.rate = player.defaultRate }
             case "stop":
+                pendingStart = nil
                 generation = -1
                 coverTask?.cancel()
                 itemStatus = nil
@@ -251,8 +281,21 @@ final class PlayerViewController: UIViewController, WKScriptMessageHandlerWithRe
                 player.replaceCurrentItem(with: nil)
                 analysis = nil
                 MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
-            case "pause": player.pause(); tick()
+            case "pause":
+                if pendingStart != nil { pendingStart = false }
+                player.pause()
+                tick()
+            case "waveform":
+                guard let url = (player.currentItem?.asset as? AVURLAsset)?.url, url.isFileURL,
+                      (a["gen"] as? Int) == generation else { replyHandler(nil, nil); return }
+                Task {
+                    let peaks = await Task.detached(priority: .utility) { LocalSpectrum.peaks(url) }.value
+                    replyHandler(peaks, nil)
+                }
+                return
             case "load": try load(a)
+            case "trim":
+                if (a["gen"] as? Int) == generation { setOutro(a["outro"] as? Double ?? 0) }
             case "seek":
                 let to = CMTime(seconds: a["position"] as? Double ?? 0, preferredTimescale: 600)
                 player.seek(to: to, toleranceBefore: .zero, toleranceAfter: .zero)

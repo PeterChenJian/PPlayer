@@ -1,7 +1,7 @@
-// ports/tests/smoke.cjs v1.9.17 | author: Peter | copyright (c) 2026 Peter
+// ports/tests/smoke.cjs v1.9.18 | author: Peter | copyright (c) 2026 Peter
 // created: 2026-12-15T19:20:51+08:00
-// updated: 2026-12-23T13:44:17+08:00
-// desc: 验证长列表重开和切换时的曲目定位，以及用户手动滚动后的刷新行为。
+// updated: 2026-12-23T14:26:32+08:00
+// desc: 回归片头片尾标记、持久化、列表隔离、短音频和切集行为。
 
 const fs = require('node:fs/promises')
 const path = require('node:path')
@@ -9,7 +9,7 @@ const assert = require('node:assert/strict')
 /** Wait for the renderer. @param {number} n Milliseconds. @returns {Promise<void>} Timer. @throws None. */
 const delay = (n) => new Promise((r) => setTimeout(r, n))
 /**
- * Exercise playlist centering, treble rendering, iPhone X safe areas, the privacy reader, work identity, playback, tablet columns and both phone orientations in an isolated profile.
+ * Exercise trim boundaries and playlist centering, treble rendering, iPhone X safe areas, the privacy reader, work identity, playback, tablet columns and both phone orientations in an isolated profile.
  * @param {Electron.BrowserWindow} win Test window.
  * @param {Function} mini Mini window accessor.
  * @param {Electron.App} app Test runtime.
@@ -44,6 +44,33 @@ module.exports = async function smoke(win, mini, app, native) {
   try {
     await new Promise((resolve) => win.webContents.once('did-finish-load', resolve))
     await wait('ready && duration>0')
+    await run("db.lang='zh';translate();$('trim').click();seek(1);document.querySelector('.trim-part > button').click()")
+    await wait("trimDraft[0]===1")
+    await run("seek(duration-2);document.querySelectorAll('.trim-part > button')[1].click()")
+    await wait("trimDraft[1]===2")
+    await wait("trimPeaks?.length === 91 && Math.max(...trimPeaks) > 0")
+    await snap('trim')
+    await run("seek(duration);document.querySelector('.trim-part > button').click()")
+    await wait("$('trimApply').disabled")
+    await run("seek(1);document.querySelector('.trim-part > button').click()")
+    await wait("!$('trimApply').disabled")
+    await run("$('trimApply').click();seek(0)")
+    assert.deepEqual(await run("[position, ...trimValues(), ...trimBounds(3)]"), [1,1,2,0,3])
+    await run("$('trim').click();$('trimReset').click();$('trimCancel').click()")
+    assert.deepEqual(await run("trimValues()"), [1,2])
+    const trimReload = new Promise(resolve => win.webContents.once('did-finish-load',resolve))
+    win.reload()
+    await trimReload
+    await wait("ready && position===1 && trimValues()[1]===2")
+    await run("seek(duration-2.35);command('toggle')")
+    await wait("db.id==='demo_two' && playing && position>=1")
+    await run("command('toggle');db.lists.push({id:'plain',name:'Music',tracks:[...demo]});db.view='plain';switchList('plain')")
+    await wait("ready && position===0 && trimValues().every(n=>n===0)")
+    await run("db.view='demo';switchList('demo')")
+    await wait("ready && db.id==='demo_two' && position>=1")
+    await run("db.lists.pop();$('trim').click();$('trimReset').click();$('trimApply').click();load('demo','demo_one',false)")
+    await wait("ready && position===0 && trimValues().every(n=>n===0)")
+    console.log('PASS playlist trim, reload, automatic transition, short files, isolation and reset')
     await run("db.lang='zh';translate();$('toggle').click()")
     await wait('playing && position>0')
     await delay(500)
@@ -232,6 +259,11 @@ module.exports = async function smoke(win, mini, app, native) {
     await delay(350)
     await wait("!$('library').offsetWidth && $('queue').offsetWidth>0")
     await snap('handset-landscape')
+    win.setSize(390,844)
+    await delay(350)
+    await run("db.lang='zh';translate();$('trim').click();trimDraft=[1,2];showTrimDraft()")
+    await snap('phone-trim')
+    await run("$('trimCancel').click()")
     await run("load('demo','demo_two',false,2)")
     await wait("ready && Math.abs(audio.currentTime-2)<.2")
     await run(`save = () => {

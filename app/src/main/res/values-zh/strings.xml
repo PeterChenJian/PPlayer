@@ -1,7 +1,7 @@
-<!-- app/src/main/res/values-zh/strings.xml v1.9.10 | author: Peter | copyright (c) 2026 Peter
+<!-- app/src/main/res/values-zh/strings.xml v1.9.18 | author: Peter | copyright (c) 2026 Peter
      created: 2026-12-13T15:00+08:00
-     updated: 2026-12-17T09:28:39+08:00
-     desc: 为关于页提供作品编号与源码指纹的本地化标签。 -->
+     updated: 2026-12-23T14:26:32+08:00
+     desc: 本地化列表片头片尾标记、微调和应用范围提示。 -->
 <resources>
     <string name="app_name">纯听</string>
     <string name="play">播放</string>
@@ -97,4 +97,19 @@
     <string name="import_done">导入完成</string>
     <string name="about_work_id">作品编号</string>
     <string name="about_source_hash">源码指纹</string>
+    <string name="trim">片头片尾</string>
+    <string name="trim_title">跳过片头片尾</string>
+    <string name="trim_intro">跳过片头</string>
+    <string name="trim_outro">跳过片尾</string>
+    <string name="trim_start">设为正文起点</string>
+    <string name="trim_end">设为正文终点</string>
+    <string name="trim_reset">重置</string>
+    <string name="trim_apply">应用到本列表（%1$d 集）</string>
+    <string name="trim_scope">每集跳过开头 %1$s、结尾 %2$s，仅对「%3$s」生效。</string>
+    <string name="trim_invalid">正文起点必须早于终点</string>
+    <string name="trim_seek">拖动定位</string>
+    <string name="trim_range">本集播放区间</string>
+    <string name="trim_badge">片头 %1$s · 片尾 %2$s</string>
+    <string name="trim_less">减少一秒</string>
+    <string name="trim_more">增加一秒</string>
 </resources>

@@ -1,7 +1,7 @@
-<!-- app/src/main/res/values-b+zh+Hant/strings.xml v1.9.10 | author: Peter | copyright (c) 2026 Peter
+<!-- app/src/main/res/values-b+zh+Hant/strings.xml v1.9.18 | author: Peter | copyright (c) 2026 Peter
      created: 2026-12-13T15:00+08:00
-     updated: 2026-12-17T09:28:39+08:00
-     desc: 为关于页提供作品编号与源码指纹的本地化标签。 -->
+     updated: 2026-12-23T14:26:32+08:00
+     desc: 本地化列表片头片尾标记、微调和应用范围提示。 -->
 <resources>
     <string name="app_name">純聽</string>
     <string name="play">播放</string>
@@ -97,4 +97,19 @@
     <string name="import_done">匯入完成</string>
     <string name="about_work_id">作品編號</string>
     <string name="about_source_hash">原始碼指紋</string>
+    <string name="trim">片頭片尾</string>
+    <string name="trim_title">略過片頭片尾</string>
+    <string name="trim_intro">略過片頭</string>
+    <string name="trim_outro">略過片尾</string>
+    <string name="trim_start">設為正文起點</string>
+    <string name="trim_end">設為正文終點</string>
+    <string name="trim_reset">重設</string>
+    <string name="trim_apply">套用至此清單（%1$d 集）</string>
+    <string name="trim_scope">每集略過開頭 %1$s、結尾 %2$s，僅適用於「%3$s」。</string>
+    <string name="trim_invalid">起點必須早於終點</string>
+    <string name="trim_seek">拖曳定位</string>
+    <string name="trim_range">本集播放區間</string>
+    <string name="trim_badge">片頭 %1$s · 片尾 %2$s</string>
+    <string name="trim_less">減少一秒</string>
+    <string name="trim_more">增加一秒</string>
 </resources>

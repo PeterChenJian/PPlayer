@@ -1,7 +1,7 @@
-// ports/desktop/main.cjs v1.9.9 | author: Peter | copyright (c) 2026 Peter
+// ports/desktop/main.cjs v1.9.18 | author: Peter | copyright (c) 2026 Peter
 // created: 2026-12-15T19:20:51+08:00
-// updated: 2026-12-17T09:13:07+08:00
-// desc: 按需返回可播放的本地文件批次并报告扫描进度。
+// updated: 2026-12-23T14:26:32+08:00
+// desc: 为片头片尾面板按需读取已获授权的小型本地音频。
 
 const { app, nativeImage, BrowserWindow, ipcMain, dialog, protocol, Menu } = require('electron')
 const fs = require('node:fs/promises')
@@ -144,7 +144,7 @@ function windowFor(small) {
   view.loadFile(path.join(__dirname, small ? 'mini.html' : 'index.html'))
   return view
 }
-/** Route a bounded native action. @param {Electron.IpcMainInvokeEvent} event Caller. @param {string} key Action. @param {object} a Payload. @returns {Promise<unknown>} Action result. @throws Error for unsupported actions or unavailable files. */
+/** Route a local action, limiting waveform reads to authorized files of bounded size. @param {Electron.IpcMainInvokeEvent} event Caller. @param {string} key Action. @param {object} a Payload. @returns {Promise<unknown>} Action result. @throws Error for unsupported actions or unavailable files. */
 async function invoke(event, key, a = {}) {
   if (event.sender === mini?.webContents) {
     if (key === 'control' && ['toggle', 'next', 'previous', 'rewind', 'forward'].includes(a.command))
@@ -166,6 +166,13 @@ async function invoke(event, key, a = {}) {
     case 'closeImport':
       importing = null
       return true
+    case 'waveform': {
+      const file = ['one','two','three'].includes(a.demo)
+        ? path.join(__dirname, 'track_' + a.demo + '.wav')
+        : Object.hasOwn(files, a.id) && files[a.id]
+      if (!file || (await fs.stat(file)).size > 24 * 1024 * 1024) return null
+      return fs.readFile(file)
+    }
     case 'source':
       return playable(a)
     case 'status':

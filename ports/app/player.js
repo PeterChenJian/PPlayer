@@ -1,7 +1,7 @@
-// ports/app/player.js v1.9.17 | author: Peter | copyright (c) 2026 Peter
+// ports/app/player.js v1.9.18 | author: Peter | copyright (c) 2026 Peter
 // created: 2026-12-15T19:20:51+08:00
-// updated: 2026-12-23T13:43:06+08:00
-// desc: 展开桌面侧栏及首次恢复队列时定位到正在播放或暂停的文件。
+// updated: 2026-12-23T14:26:32+08:00
+// desc: 将播放器、桌面播控和续播接入列表正文区间。
 
 const audio = $('audio'),
   repeatKeys = ['repeat_off', 'repeat_all', 'repeat_one', 'repeat_shuffle']
@@ -55,8 +55,9 @@ function translate() {
   refresh()
   renderList()
 }
-/** Show remaining time on phones and checkpoint playback. @param {boolean} force Persist immediately. @returns {void} @throws DOMException if storage is full. */
+/** Update the trim controls, remaining time and playback checkpoint. @param {boolean} force Persist immediately. @returns {void} @throws DOMException if storage is full. */
 function progress(force = false) {
+  trimStatus()
   $('progress').max = duration || 1
   $('progress').value = position
   $('progress').disabled = !duration
@@ -133,6 +134,7 @@ function stateChanged(active, requested = active) {
  * @returns {void} Keeps the last usable cursor. @throws DOMException if local storage is full.
  */
 function cancelLoading() {
+  closeTrim(true)
   ++generation
   if (!apple && ready) position = audio.currentTime
   ready = false
@@ -148,6 +150,7 @@ function cancelLoading() {
  * @returns {void} Failure is shown inline. @throws DOMException if storage is full.
  */
 function playbackFailed(message) {
+  closeTrim(true)
   ready = false
   stateChanged(false)
   notice(message)
@@ -234,11 +237,12 @@ async function switchList(id, force = false, playNow = false) {
   await load(id, valid ? saved.id : tracks[0]?.id, playNow || !!(valid && saved.playing), valid ? saved.pos : 0)
 }
 /**
- * Snapshot before stopping, then replace the selection synchronously so rapid taps cannot cross queues.
+ * Discard stale drafts and restore the selected file within its own playlist boundaries.
  * @param {string} list Queue id. @param {string} id Track id. @param {boolean} autoplay Playback intent.
  * @param {number} at Saved seconds. @returns {Promise<void>} Source attached. @throws DOMException if storage is full.
  */
 async function load(list, id, autoplay, at) {
+  closeTrim(true)
   const gen = ++generation
   if (list !== db.list) {
     if (!apple && ready) position = audio.currentTime
@@ -282,6 +286,8 @@ async function load(list, id, autoplay, at) {
       title: titleOf(track),
       gen,
       at,
+      intro: trimValues()[0],
+      outro: trimValues()[1],
       speed: db.speed,
       autoplay,
     }
@@ -300,6 +306,7 @@ async function load(list, id, autoplay, at) {
         ready = true
         duration = Number.isFinite(audio.duration) ? audio.duration : 0
         audio.playbackRate = db.speed
+        position = trimResume(position)
         if (position > 0) audio.currentTime = Math.min(position, duration || position)
         progress()
         if (wanted) start()
@@ -310,9 +317,10 @@ async function load(list, id, autoplay, at) {
     if (gen === generation) playbackFailed(t('err_undecodable'))
   }
 }
-/** Start the current audio engine and derive FFT bands from the output rate. @returns {Promise<void>} Playback attempted. @throws None, player errors are displayed. */
+/** Resume inside the playback range and derive FFT bands from the output rate. @returns {Promise<void>} Playback attempted. @throws None, player errors are displayed. */
 async function start() {
   const gen = generation
+  if (trimResume(position) !== position) seek(trimResume(position))
   stateChanged(false, true)
   try {
     if (apple) return await host.call('play')
@@ -331,13 +339,20 @@ async function start() {
     if (gen === generation && wanted) playbackFailed(t('err_undecodable'))
   }
 }
-/** Clamp a relative or absolute seek to the track. @param {number} to Seconds. @returns {void} @throws None. */
+/** Clamp a seek to the current playable range, including full-track preview. @param {number} to Seconds. @returns {void} @throws None. */
 function seek(to) {
   if (!duration) return
-  position = Math.min(duration, Math.max(0, to))
+  const [start,end] = trimBounds(duration)
+  position = Math.min(end, Math.max(start, to))
   if (ready && apple) host.call('seek', { position })
   else if (ready) audio.currentTime = position
   progress(true)
+}
+/** Keep an editor attached to its file when auditioning the last seconds. @returns {void} @throws None. */
+function finishTrack() {
+  if (!trimDraft) return step(1, true)
+  stateChanged(false)
+  seek(Math.max(0,duration-0.1))
 }
 /** Advance in the originating list, respecting repeat mode. @param {number} delta Signed offset. @param {boolean} auto Natural completion. @returns {void} @throws None. */
 function step(delta, auto = false) {
@@ -384,7 +399,7 @@ function nativeEvent(e) {
   }
   if (e.command) return command(e.command)
   if (e.gen !== generation) return
-  if (e.ended) return step(1, true)
+  if (e.ended) return finishTrack()
   if (e.error) return playbackFailed(t('err_undecodable'))
   if (e.levels) {
     nativeLevels = e.levels
@@ -396,7 +411,7 @@ function nativeEvent(e) {
   progress()
 }
 /**
- * Arrange the existing controls like the native Android handset without duplicating playback state.
+ * Place the phone trim control beside the playlist name and retain native-style transport controls.
  * @returns {void} Uses the same input elements and listeners. @throws None.
  */
 function usePhoneLayout() {
@@ -413,7 +428,7 @@ function usePhoneLayout() {
   seekRow.append($('elapsed'), $('progress'), $('length'))
   const bottom = el('div', 'phone-bottom')
   bottom.append($('rewind'), $('about'), $('forward'))
-  base.append($('current'), $('status'), seekRow, document.querySelector('.controls'), bottom)
+  base.append(document.querySelector('.trim-entry'), $('current'), $('status'), seekRow, document.querySelector('.controls'), bottom)
   document.querySelector('.deck').append(base)
 }
 
@@ -444,7 +459,7 @@ function attachPrivacyPolicy() {
   footer.prepend(policy)
 }
 
-/** Bind controls and position the initially visible playlist at the restored track. @returns {Promise<void>} Ready. @throws Error if native host is unavailable. */
+/** Bind the trim editor, playback transport and list restoration. @returns {Promise<void>} Ready. @throws Error if native host is unavailable. */
 async function boot() {
   if (window.pplayerDevice === 'phone') usePhoneLayout()
   host.listen(nativeEvent)
@@ -477,6 +492,11 @@ async function boot() {
   translate()
   for (const key of ['toggle', 'previous', 'next', 'forward', 'rewind', 'loop', 'queue'])
     $(key).onclick = () => command(key)
+  $('trim').onclick = openTrim
+  new ResizeObserver(() => {
+    document.body.style.setProperty('--trim-height', $('trimSheet').offsetHeight+'px')
+    drawTrim()
+  }).observe($('trimSheet'))
   $('progress').oninput = (e) => seek(Number(e.target.value))
   $('panel').onclick = () => panel('local')
   const narrow = compact
@@ -540,7 +560,7 @@ async function boot() {
     if (e.key === 'Enter') view(!db.eq)
   }
   document.onkeydown = (e) => {
-    if ($('modal').open || /INPUT|SELECT|BUTTON/.test(e.target.tagName)) return
+    if ($('trimSheet').open || $('modal').open || /INPUT|SELECT|BUTTON/.test(e.target.tagName)) return
     const key = { Space: 'toggle', ArrowLeft: 'rewind', ArrowRight: 'forward' }[e.code]
     if (key) {
       e.preventDefault()
@@ -548,18 +568,25 @@ async function boot() {
     }
   }
   if (!apple) {
-    audio.onplaying = () => { if (ready && wanted && !audio.paused) stateChanged(true) }
+    audio.onratechange = audio.onseeked = scheduleOutro
+    audio.onplaying = () => {
+      if (ready && wanted && !audio.paused) {
+        stateChanged(true)
+        scheduleOutro()
+      }
+    }
     audio.onwaiting = () => { if (ready && wanted && !audio.paused) stateChanged(false, true) }
     audio.onpause = () => {
       if (!ready || !audio.paused) return
       position = audio.currentTime
       stateChanged(false)
     }
-    audio.onended = () => { if (ready && audio.ended) step(1, true) }
+    audio.onended = () => { if (ready && audio.ended) finishTrack() }
     audio.ontimeupdate = () => {
       if (ready) {
         position = audio.currentTime
         progress()
+        scheduleOutro()
       }
     }
     audio.onerror = () => {

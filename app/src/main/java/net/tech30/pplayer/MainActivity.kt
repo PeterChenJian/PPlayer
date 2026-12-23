@@ -1,7 +1,7 @@
-// MainActivity.kt v1.9.17 | author: Peter | copyright (c) 2026 Peter
+// MainActivity.kt v1.9.18 | author: Peter | copyright (c) 2026 Peter
 // created: 2026-12-13T15:00+08:00
-// updated: 2026-12-23T13:46:50+08:00
-// desc: 手机和平板进入曲目页时按文件标识定位，恢复服务连接后同步初始位置。
+// updated: 2026-12-23T14:26:32+08:00
+// desc: 在播放页接入片头片尾设置，离开页面时恢复列表规则。
 
 package net.tech30.pplayer
 
@@ -42,6 +42,7 @@ class MainActivity : Activity() {
     private lateinit var trackAdapter: TrackAdapter
     private lateinit var playlistAdapter: PlaylistAdapter
 
+    private lateinit var trimEntry: TrimEntry
     private var tablet: TabletLayout? = null
     private var sheetOpen = false
     /** 抽屉当前停在第二层（曲目页）还是第一层（列表清单）。 */
@@ -118,6 +119,7 @@ class MainActivity : Activity() {
         } else if (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) {
             arrangeLandscapePhone()
         }
+        trimEntry = TrimEntry(this, binding.titleText, tablet?.album)
         renderState()
         serviceBound = bindService(Intent(this, PlaybackService::class.java), playbackConnection, Context.BIND_AUTO_CREATE)
     }
@@ -249,13 +251,14 @@ class MainActivity : Activity() {
     }
 
     /**
-     * 根据服务的当前曲目刷新页面。
+     * 根据当前曲目更新片头片尾入口与播放页面。
      * @param error 播放失败详情，正常状态为 null
      * @return Unit，显示服务保存的进度，无异常
      */
     private fun renderPlayback(error: String?) {
         val service = playback
         val track = service?.currentTrack
+        trimEntry.update(service)
         binding.titleText.text = if (track == null) getString(R.string.app_name)
         else if (tablet != null) track.displayTitle(this)
         else getString(R.string.track_index_format, service.queue.index + 1, service.queue.size, track.displayTitle(this))
@@ -863,10 +866,11 @@ class MainActivity : Activity() {
         ticker.postDelayed(tickRunnable, PROGRESS_INTERVAL_MS)
     }
 
-    /** 离开页面时保存进度并释放频谱，服务继续播放。返回 Unit，无异常。 */
+    /** 离开页面时结束临时试听并保存进度，后台使用原有设置。返回 Unit，无异常。 */
     override fun onPause() {
         super.onPause()
         resumed = false
+        trimEntry.close()
         playback?.saveProgress()
         stage.listen(false, 0)
         ticker.removeCallbacks(tickRunnable)

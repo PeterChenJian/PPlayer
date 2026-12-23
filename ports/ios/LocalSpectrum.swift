@@ -1,7 +1,7 @@
-// ports/ios/LocalSpectrum.swift v1.9.8 | author: Peter | copyright (c) 2026 Peter
+// ports/ios/LocalSpectrum.swift v1.9.18 | author: Peter | copyright (c) 2026 Peter
 // created: 2026-12-15T19:20:51+08:00
-// updated: 2026-12-16T08:35:46+08:00
-// desc: 分析内置与导入音频的频谱，移除过时的章节缓存说明。
+// updated: 2026-12-23T14:26:32+08:00
+// desc: 在独立文件句柄上为片头片尾编辑器采样波形。
 
 import AVFoundation
 
@@ -19,6 +19,24 @@ final class LocalSpectrum {
               let samples = AVAudioPCMBuffer(pcmFormat: input.processingFormat, frameCapacity: 1024) else { return nil }
         file = input
         buffer = samples
+    }
+
+    /// Sample 91 short windows on an independent reader without moving the player.
+    /// - Parameter url: Active local file.
+    /// - Returns: Linear peak levels or an empty array when unavailable. Does not throw.
+    static func peaks(_ url: URL) -> [Float] {
+        guard let input = try? AVAudioFile(forReading: url), input.length > 0,
+              let samples = AVAudioPCMBuffer(pcmFormat: input.processingFormat, frameCapacity: 2048) else { return [] }
+        var result = [Float]()
+        for index in 0..<91 {
+            input.framePosition = input.length * Int64(index) / 91
+            do { try input.read(into: samples, frameCount: 2048) } catch { return [] }
+            guard let channel = samples.floatChannelData?[0] else { return [] }
+            var peak: Float = 0
+            for i in 0..<Int(samples.frameLength) { peak = max(peak, abs(channel[i])) }
+            result.append(peak)
+        }
+        return result
     }
 
     /// Analyze 18 logarithmic bands using Goertzel filters with a Hann window.

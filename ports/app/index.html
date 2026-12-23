@@ -1,7 +1,7 @@
-<!-- ports/app/index.html v1.9.9 | author: Peter | copyright (c) 2026 Peter
+<!-- ports/app/index.html v1.9.18 | author: Peter | copyright (c) 2026 Peter
      created: 2026-12-15T19:20:51+08:00
-     updated: 2026-12-17T09:11:41+08:00
-     desc: 在曲目区上方固定导入进度与取消操作。 -->
+     updated: 2026-12-23T14:26:32+08:00
+     desc: 在播放页提供当前列表的片头片尾设置与试听面板。 -->
 <!doctype html>
 <html>
   <head>
@@ -37,7 +37,7 @@
           <button id="disc" data-icon="disc" data-label="vinyl_page"></button
           ><button id="bars" data-icon="eq" data-label="eq_page"></button>
         </div>
-        <div id="album"></div>
+        <div class="trim-entry"><div id="album"></div><button id="trim" hidden></button></div>
         <h1 id="current"></h1>
         <input type="range" id="progress" min="0" step="0.05" max="1" value="0" />
         <div class="times">
@@ -68,6 +68,20 @@
         <div id="foot"></div>
       </aside>
     </main>
+    <dialog id="trimSheet" aria-labelledby="trimTitle">
+      <div class="trim-line"><div class="trim-caption"><strong id="trimTitle" data-t="trim_title"></strong><div id="trimTrack"></div></div>
+        <button id="trimCancel" data-icon="close" data-label="cancel"></button></div>
+      <div><div class="trim-line"><button id="trimPlay"></button><b id="trimNow"></b><span id="trimLength"></span>
+        <button id="trimBack" data-icon="rewind" data-label="rewind_five"></button>
+        <button id="trimForward" data-icon="forward" data-label="forward_five"></button></div>
+        <div class="trim-wave"><canvas id="trimTicks"></canvas><input id="trimSeek" type="range" min="0" step="0.1"></div>
+        <div class="trim-line"><span>00:00</span><span data-t="trim_seek"></span><span id="trimTotal"></span></div>
+      </div>
+      <div id="trimParts"></div>
+      <div class="trim-scope"><div class="trim-line"><b id="trimInterval"></b><span data-t="trim_range"></span></div>
+        <div id="trimSummary" role="status"></div></div>
+      <div class="trim-line trim-actions"><button id="trimReset" data-t="trim_reset"></button><button id="trimApply"></button></div>
+    </dialog>
     <dialog id="modal">
       <h2></h2>
       <div id="content"></div>
@@ -78,6 +92,7 @@
     <script src="config.js"></script>
     <script src="icons.js"></script>
     <script src="library.js"></script>
+    <script src="trim.js"></script>
     <script src="player.js"></script>
   </body>
 </html>
