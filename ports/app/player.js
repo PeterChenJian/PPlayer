@@ -1,7 +1,7 @@
-// ports/app/player.js v1.9.18 | author: Peter | copyright (c) 2026 Peter
+// ports/app/player.js v1.9.20 | author: Peter | copyright (c) 2026 Peter
 // created: 2026-12-15T19:20:51+08:00
-// updated: 2026-12-23T14:26:32+08:00
-// desc: 将播放器、桌面播控和续播接入列表正文区间。
+// updated: 2026-12-23T15:03:36+08:00
+// desc: 按中心频率绘制 17 段频谱和独立 HIGH 汇总柱，降低每格高度并标注频率。
 
 const audio = $('audio'),
   repeatKeys = ['repeat_off', 'repeat_all', 'repeat_one', 'repeat_shuffle']
@@ -14,7 +14,7 @@ let generation = 0,
   ctx,
   fft,
   samples,
-  bandEdges,
+  bandRanges,
   lastWrite = 0
 let levels = Array(18).fill(0),
   pauseAt = -1000,
@@ -155,59 +155,63 @@ function playbackFailed(message) {
   stateChanged(false)
   notice(message)
 }
-/**
- * Map 17 logarithmic bands and a yellow treble band to contiguous FFT bins.
- * @param {number} sampleRate AudioContext output rate in Hz.
- * @param {number} bins Analyser frequencyBinCount for the 1024-point FFT.
- * @returns {number[]} Exclusive upper bounds, skipping DC and including the last bin.
- * @throws None.
- */
-function spectrumEdges(sampleRate, bins) {
-  // At low output rates reserve the upper third instead of exceeding Nyquist.
-  const treble = Math.ceil(Math.min(8000 * 2 * bins / sampleRate, bins * 2 / 3))
-  const edges = []
+const eqHz = [50,100,160,250,315,400,500,750,1000,1500,2000,3000,4000,6000,8000,12000,16000]
+const eqLabels = eqHz.map(hz => hz >= 1000 ? hz/1000 + 'K' : String(hz)).concat('HIGH')
+const eqRows = 63
+
+/** Map center frequencies to logarithmic midpoints and keep HIGH as a separate treble measurement.
+ * @param {number} sampleRate Output Hz. @param {number} bins FFT bin count.
+ * @returns {number[][]} Half-open bin intervals. Unsupported frequencies have empty ranges. @throws None. */
+function spectrumRanges(sampleRate, bins) {
+  const hzPerBin = sampleRate / (2*bins)
+  const ranges = []
   let start = 1
-  for (let i = 1; i <= 17; i++) {
-    start = Math.max(start + 1, Math.round(treble ** (i / 17)))
-    edges.push(start)
+  for (let i=0; i<eqHz.length; i++) {
+    const upper = Math.sqrt(eqHz[i] * (eqHz[i+1] ?? 24000))
+    const end = Math.min(bins, Math.ceil(upper / hzPerBin))
+    ranges.push([start,end])
+    start = end
   }
-  return [...edges, bins]
+  ranges.push([Math.ceil(Math.min(8000 / hzPerBin,bins*2/3)),bins])
+  return ranges
 }
 
-/** Render desktop FFT or native Apple levels with a separate yellow treble band. @param {number} now Frame timestamp. @returns {void} @throws None. */
+/** Render measured levels, thinner segments and centered frequency captions.
+ * @param {number} now Animation timestamp. @returns {void} @throws None. */
 function spectrum(now) {
   raf = 0
   if (!db.eq) return
-  const g = $('eq').getContext('2d')
+  const canvas = $('eq'), g = canvas.getContext('2d')
   g.clearRect(0, 0, 840, 520)
   if (playing && fft) fft.getByteFrequencyData(samples)
-  let start = 1
   const scale = Math.max(0, Math.min(1, 1 - (now - pauseAt) / 500))
-  for (let i = 0; i < 18; i++) {
+  const narrow = Math.min(canvas.clientWidth, canvas.clientHeight*840/520) < 450
+  g.textAlign = 'center'
+  g.font = narrow ? '600 23px system-ui' : '600 17px system-ui'
+  for (let i = 0; i < eqLabels.length; i++) {
+    const high = i === eqHz.length
     if (playing) {
       let peak = 0
       if (samples) {
-        const end = bandEdges[i]
+        const [start,end] = bandRanges[i]
         for (let k = start; k < end; k++) peak = Math.max(peak, samples[k])
-        start = end
       }
-      const value = apple
-        ? (nativeLevels?.[i] ??
-          0.38 + 0.28 * Math.sin(now / 330 + i * 0.76) + 0.09 * Math.cos(now / 240 + i))
-        : peak / 255
+      const value = apple ? (nativeLevels?.[i] ?? 0) : peak / 255
       levels[i] = Math.max(levels[i] - 0.7, Math.min(44, Math.max(1, value * 44)))
     }
-    const count = Math.round(playing ? levels[i] : (falling[i] || 0) * scale)
-    for (let j = 0; j < 44; j++) {
-      g.fillStyle =
-        j >= count ? '#1e3036' : i === 17 ? '#ffdc32' : 'rgb(' + Math.min(255, 10 * j) + ',232,250)'
-      g.fillRect(i * 47, 390 - j * 8.6, 39, 6.45)
-      if (j < 12) {
-        g.globalAlpha = 0.22 * (1 - j / 12)
-        g.fillRect(i * 47, 402 + j * 8.6, 39, 6.45)
+    const count = Math.round((playing ? levels[i] : (falling[i] || 0) * scale) * eqRows / 44)
+    const x = i * 47
+    for (let j = 0; j < eqRows; j++) {
+      g.fillStyle = j >= count ? '#1e3036' : high ? '#ffdc32' : 'rgb(' + Math.min(255, 7*j) + ',232,250)'
+      g.fillRect(x, 390 - j * 6, 39, 4)
+      if (j < 11) {
+        g.globalAlpha = 0.22 * (1 - j / 11)
+        g.fillRect(x, 398 + j * 6, 39, 4)
         g.globalAlpha = 1
       }
     }
+    g.fillStyle = high ? '#ffdc32' : '#c6d6de'
+    g.fillText(eqLabels[i],x+19.5,narrow ? 465+(i%2)*30 : 475,high ? 40 : 43)
   }
   if (playing || scale > 0) raf = requestAnimationFrame(spectrum)
 }
@@ -317,7 +321,7 @@ async function load(list, id, autoplay, at) {
     if (gen === generation) playbackFailed(t('err_undecodable'))
   }
 }
-/** Resume inside the playback range and derive FFT bands from the output rate. @returns {Promise<void>} Playback attempted. @throws None, player errors are displayed. */
+/** Resume inside the playback range and resolve the labeled spectrum bands using the output rate. @returns {Promise<void>} Playback attempted. @throws None, player errors are displayed. */
 async function start() {
   const gen = generation
   if (trimResume(position) !== position) seek(trimResume(position))
@@ -327,9 +331,9 @@ async function start() {
     if (!ctx) {
       ctx = new AudioContext()
       fft = ctx.createAnalyser()
-      fft.fftSize = 1024
+      fft.fftSize = ctx.sampleRate > 96000 ? 8192 : ctx.sampleRate > 48000 ? 4096 : 2048
       samples = new Uint8Array(fft.frequencyBinCount)
-      bandEdges = spectrumEdges(ctx.sampleRate, fft.frequencyBinCount)
+      bandRanges = spectrumRanges(ctx.sampleRate, fft.frequencyBinCount)
       ctx.createMediaElementSource(audio).connect(fft)
       fft.connect(ctx.destination)
     }
@@ -459,7 +463,7 @@ function attachPrivacyPolicy() {
   footer.prepend(policy)
 }
 
-/** Bind the trim editor, playback transport and list restoration. @returns {Promise<void>} Ready. @throws Error if native host is unavailable. */
+/** Bind playback controls and refresh frequency captions when the stage resizes. @returns {Promise<void>} Ready. @throws Error if native host is unavailable. */
 async function boot() {
   if (window.pplayerDevice === 'phone') usePhoneLayout()
   host.listen(nativeEvent)
@@ -492,6 +496,9 @@ async function boot() {
   translate()
   for (const key of ['toggle', 'previous', 'next', 'forward', 'rewind', 'loop', 'queue'])
     $(key).onclick = () => command(key)
+  new ResizeObserver(() => {
+    if (db.eq && !raf) raf = requestAnimationFrame(spectrum)
+  }).observe($('eq'))
   $('trim').onclick = openTrim
   new ResizeObserver(() => {
     document.body.style.setProperty('--trim-height', $('trimSheet').offsetHeight+'px')
