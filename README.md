@@ -1,7 +1,7 @@
 <!-- README.md v1.9.25 | author: Peter | copyright (c) 2026 Peter
      created: 2026-12-16T09:30:13+08:00
-     updated: 2026-12-23T15:49:57+08:00
-     desc: Describe local frequency analysis in the Android widget. -->
+     updated: 2026-12-23T17:24:32+08:00
+     desc: Show the current Android and Ubuntu interfaces, including the desktop mini player. -->
 
 # PPlayer · 纯听
 
@@ -23,17 +23,34 @@ Pick a song from your device or resume where you left off. Watch the record spin
 
 PPlayer plays audio files on your device and a few built-in demo tracks. There are no download fees, subscriptions, paid upgrades or streaming services. The Android app requests no internet permission.
 
-<p>
-  <img src="docs/player.png" width="30%" alt="Vinyl turntable during playback" />
-  <img src="docs/playlists.png" width="30%" alt="Local playlists" />
-  <img src="docs/languages.png" width="30%" alt="Language picker" />
+## Android player
+
+<p align="center">
+  <img src="docs/player.png" width="32%" alt="Vinyl player during playback" />
+  <img src="docs/spectrum.png" width="32%" alt="Live spectrum with the yellow HIGH band" />
+  <img src="docs/playlists.png" width="32%" alt="Current track highlighted in the playlist" />
 </p>
 
-## Desktop, iPhone and iPad
+## Desktop player
+
+These screenshots show PPlayer on Ubuntu. Windows and macOS use the same two-pane layout.
+
+<p align="center">
+  <img src="docs/desktop-vinyl.png" width="49%" alt="Desktop vinyl player with the playlist open" />
+  <img src="docs/desktop-spectrum.png" width="49%" alt="Desktop spectrum with the playlist open" />
+</p>
+
+**Always-on-top mini player** · The spectrum stays live even when the main window shows the record.
+
+<p align="center">
+  <img src="docs/desktop-mini.png" width="510" alt="Always-on-top mini player with a live spectrum and five controls" />
+</p>
+
+## Downloads for desktop, iPhone and iPad
 
 [GitHub Releases](https://github.com/PeterChenJian/PPlayer/releases/latest) provides a Windows x64 installer, an Ubuntu amd64 DEB and macOS installers for Apple silicon (arm64) and Intel (x64). For iPhone and iPad, only the Xcode project is available.
 
-The desktop app has a two-pane layout and an always-on-top mini player. The mobile layout adapts to your device. See the [installation, build and testing guide](ports/README.md) (in Chinese). The APK above is for Android only.
+See the [installation, build and testing guide](ports/README.md) (in Chinese). The APK above is for Android only.
 
 ## Play local audio on Android
 
@@ -50,7 +67,7 @@ The desktop app has a two-pane layout and an always-on-top mini player. The mobi
 Swipe across the upper half of the player to switch between vinyl and spectrum views. PPlayer remembers your choice. Under **Playlists → Language**, follow the system setting or choose 简体中文, 繁體中文, English, 日本語, 한국어, Español or Français. Track titles and custom playlist names keep their original spelling.
 
 **Permissions and data**  
-Playlists and playback positions stay on your device. Android requires audio recording permission to display the live spectrum of PPlayer’s own audio session. If you decline, playback and the decorative animation still work. Uninstalling removes private app data, so back up anything important first.
+Playlists and playback positions stay on your device. Android requires audio recording permission for the main player’s live spectrum. Playback, the turntable and the home screen widget work without it. Uninstalling removes private app data, so back up anything important first.
 
 ## Android home screen widget
 
@@ -58,7 +75,7 @@ Playlists and playback positions stay on your device. Android requires audio rec
 
 Long-press an empty area of the home screen, open **Widgets**, and drag **PPlayer** or **纯听** onto the screen. On supported launchers, you can also tap the version number at the bottom of the player and choose **Add widget**.
 
-The widget uses a 4 × 1 grid by default. The Android widget samples the current local track at the playback position and displays nine live bands without microphone access. Sampling stops when the screen is locked. The launcher controls the visible refresh rate. Apple widgets show separate playing and idle icons. The desktop mini player displays live audio levels, including when the main window shows the record. Tap the spectrum or title to open the player. From left to right, the controls are previous track, back five seconds, play or pause, forward five seconds and next track.
+The widget uses a 4 × 1 grid by default. The Android widget samples the current local track at the playback position and displays nine live bands without microphone access. Sampling stops when the screen is locked. The launcher controls the visible refresh rate. Apple widgets show separate playing and idle icons. Tap the spectrum or title to open the player. From left to right, the controls are previous track, back five seconds, play or pause, forward five seconds and next track.
 
 If your launcher still reserves two rows after an update, long-press the widget to resize it or add it again. The widget and app share a playback queue and resume position across restarts.
 

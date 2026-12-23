@@ -1,7 +1,7 @@
 <!-- README.zh-CN.md v1.9.25 | author: Peter | copyright (c) 2026 Peter
      created: 2026-12-13T14:30+08:00
-     updated: 2026-12-23T15:49:57+08:00
-     desc: 说明 Android 桌面频谱的本地采样与刷新限制。 -->
+     updated: 2026-12-23T17:24:32+08:00
+     desc: 以当前 Android 和 Ubuntu 实拍图展示黑胶、频谱、播放列表和迷你播放器。 -->
 
 # PPlayer · 纯听
 
@@ -24,15 +24,32 @@
 
 PPlayer 不收取下载费、订阅费或功能解锁费。播放器只播放设备上的音频和内置演示曲目，不提供在线内容。Android 版不申请互联网访问权限。
 
-<p>
-  <img src="docs/player.png" width="30%" alt="黑胶播放界面" />
-  <img src="docs/playlists.png" width="30%" alt="本地播放列表" />
-  <img src="docs/languages.png" width="30%" alt="语言选择" />
+## Android 播放界面
+
+<p align="center">
+  <img src="docs/zh-CN/player.png" width="32%" alt="黑胶播放界面" />
+  <img src="docs/zh-CN/spectrum.png" width="32%" alt="实时频谱与黄色高音柱" />
+  <img src="docs/zh-CN/playlists.png" width="32%" alt="曲目列表中标出的当前音轨" />
 </p>
 
-## 桌面与 Apple 版本
+## 电脑端
 
-前往 [GitHub Releases](https://github.com/PeterChenJian/PPlayer/releases/latest) 下载 Windows x64 安装程序、Ubuntu amd64 的 DEB 包或 macOS 安装包。macOS 请按芯片选择 Apple 芯片（arm64）或 Intel（x64）。iPhone 和 iPad 目前仅提供 Xcode 工程。桌面版提供双栏播放器和可置顶的迷你窗口，移动端使用自适应布局。请查看[安装、构建和验证范围](ports/README.md)。上方 APK 下载链接仅供 Android 使用。
+以下截图来自 Ubuntu。Windows 和 macOS 使用相同的双栏布局。
+
+<p align="center">
+  <img src="docs/zh-CN/desktop-vinyl.png" width="49%" alt="电脑黑胶播放界面与右侧曲目列表" />
+  <img src="docs/zh-CN/desktop-spectrum.png" width="49%" alt="电脑实时频谱与右侧曲目列表" />
+</p>
+
+**置顶迷你播放器** · 主窗口切到黑胶页时，迷你播放器仍显示实时频谱。
+
+<p align="center">
+  <img src="docs/desktop-mini.png" width="510" alt="置顶迷你播放器的频谱与五个播放按钮" />
+</p>
+
+## 电脑和 Apple 设备下载
+
+前往 [GitHub Releases](https://github.com/PeterChenJian/PPlayer/releases/latest) 下载 Windows x64 安装程序、Ubuntu amd64 的 DEB 包或 macOS 安装包。macOS 请按芯片选择 Apple 芯片（arm64）或 Intel（x64）。iPhone 和 iPad 目前仅提供 Xcode 工程。请查看[安装、构建和验证范围](ports/README.md)。上方 APK 下载链接仅供 Android 使用。
 
 ## 从本地音乐开始
 
@@ -47,7 +64,7 @@ PPlayer 不收取下载费、订阅费或功能解锁费。播放器只播放设
 
 **显示和语言**　左右滑动上方区域切换黑胶与频谱，应用会记住选择。在「播放列表 → 语言」中可选择跟随系统、简体中文、繁體中文、English、日本語、한국어、Español 或 Français。作品名称和用户创建的列表名保留原文。
 
-**权限和数据**　播放列表和进度保存在设备上。实时频谱需要 Android 的录音权限，用于读取本应用播放会话的频谱。拒绝后仍可使用装饰动画和播放功能。卸载应用会删除应用私有数据，请提前保留重要资料。
+**权限和数据**　播放列表和进度保存在设备上。主界面的实时频谱需要 Android 录音权限，用于读取本应用的播放会话。拒绝授权不影响播放、黑胶动画和桌面组件。卸载应用会删除应用私有数据，请提前保留重要资料。
 
 ## 桌面播放组件
 
@@ -55,7 +72,7 @@ PPlayer 不收取下载费、订阅费或功能解锁费。播放器只播放设
 
 长按手机桌面空白处，在「小组件」中找到「纯听」或「PPlayer」，拖到桌面。支持快捷添加的启动器也可以在播放器底部点击版本号，选择「添加桌面组件」。
 
-组件默认占 4 × 1 格，Android 桌面组件按播放进度分析本地音频，显示九列动态频谱，无需麦克风权限。锁屏时停止采样，实际刷新速度由桌面启动器决定。苹果小组件按播放状态切换图标。电脑迷你播放器显示实时频谱，主窗口切到黑胶页也会随音乐变化。点频谱或曲名打开播放器。下方从左到右依次为上一首、后退 5 秒、播放或暂停、前进 5 秒、下一首。升级后若桌面仍保留两行空间，可长按组件缩小或重新添加。组件和应用共享同一条播放队列，重新启动后可以从上次的位置继续听。
+组件默认占 4 × 1 格，Android 桌面组件按播放进度分析本地音频，显示九列动态频谱，无需麦克风权限。锁屏时停止采样，实际刷新速度由桌面启动器决定。苹果小组件按播放状态切换图标。点频谱或曲名打开播放器。下方从左到右依次为上一首、后退 5 秒、播放或暂停、前进 5 秒、下一首。升级后若桌面仍保留两行空间，可长按组件缩小或重新添加。组件和应用共享同一条播放队列，重新启动后可以从上次的位置继续听。
 
 ## 安装与升级
 
