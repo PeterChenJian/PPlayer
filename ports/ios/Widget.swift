@@ -1,7 +1,7 @@
-// ports/ios/Widget.swift v1.9.14 | author: Peter | copyright (c) 2026 Peter
+// ports/ios/Widget.swift v1.9.24 | author: Peter | copyright (c) 2026 Peter
 // created: 2026-12-15T19:20:51+08:00
-// updated: 2026-12-18T15:28:01+08:00
-// desc: 在提取图标数组后显式返回小组件控件，修复 Swift 编译错误。
+// updated: 2026-12-23T15:38:45+08:00
+// desc: 用播放与待机两种频谱状态替代小组件封面，保留五键控制。
 
 import SwiftUI
 import WidgetKit
@@ -13,7 +13,6 @@ struct Snapshot: TimelineEntry {
     let playing: Bool
     let loading: Bool
     let labels: [String]
-    var cover: Data? = nil
 }
 
 struct Provider: TimelineProvider {
@@ -24,7 +23,7 @@ struct Provider: TimelineProvider {
         Snapshot(track: "PPlayer", playing: false, loading: false, labels: [])
     }
 
-    /// Read the last published state through the shared app group.
+    /// Read playback flags and labels without fetching artwork from the app group.
     /// - Parameters:
     ///   - context: Widget environment.
     ///   - completion: Receives the current entry.
@@ -34,7 +33,7 @@ struct Provider: TimelineProvider {
         completion(Snapshot(track: group?.string(forKey: "track") ?? "PPlayer",
                             playing: group?.bool(forKey: "playing") ?? false,
                             loading: group?.bool(forKey: "loading") ?? false,
-                            labels: group?.stringArray(forKey: "labels") ?? [], cover: group?.data(forKey: "cover")))
+                            labels: group?.stringArray(forKey: "labels") ?? []))
     }
 
     /// Refresh only on playback state changes.
@@ -63,17 +62,36 @@ struct MiniPlayer: View {
         }
     }
 
-    /// Render the cover, title and playback links on both system versions.
+    /// Draw a nine-band playback indicator on each WidgetKit state update.
+    /// - Returns: The spectrum or its idle baseline. Does not throw.
+    private var meter: some View {
+        Canvas { context, size in
+            let active = entry.playing && !entry.loading
+            let heights = [7, 10, 8, 14, 12, 8, 5, 7, 4]
+            let unit = size.width / 100
+            for (i, height) in heights.enumerated() {
+                let level = active ? height : 1
+                let color = i == 8 ? Color.yellow : Color.cyan
+                for row in 0..<17 {
+                    let rect = CGRect(x: CGFloat(11 + 9*i) * unit, y: CGFloat(80 - 4*row) * unit,
+                                      width: 6 * unit, height: 2.8 * unit)
+                    let tint = active && row == height + 1 ? Color.white : (row < level ? color : color.opacity(0.13))
+                    context.fill(Path(rect), with: .color(tint))
+                }
+            }
+        }
+        .frame(width: 56, height: 56)
+        .background(Color(red: 0.02, green: 0.11, blue: 0.14))
+        .clipShape(RoundedRectangle(cornerRadius: 9))
+        .accessibilityLabel("PPlayer")
+    }
+
+    /// Render the spectrum, title and playback links on both system versions.
     /// - Returns: The shared controls. Does not throw.
     private var controls: some View {
         let icons = ["backward.end.fill","gobackward.5",entry.loading ? "hourglass.circle" : (entry.playing ? "pause.circle" : "play.circle"),"goforward.5","forward.end.fill"]
         return HStack(spacing: 6) {
-            if let data = entry.cover, let image = UIImage(data: data) {
-                Image(uiImage: image).resizable().scaledToFill().frame(width: 56, height: 56)
-                    .clipShape(RoundedRectangle(cornerRadius: 9))
-            } else {
-                Image("Record").resizable().scaledToFit().frame(width: 56)
-            }
+            meter
             VStack(spacing: 12) {
                 Text(entry.track).font(.headline).lineLimit(1)
                 HStack(spacing: 0) {

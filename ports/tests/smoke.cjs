@@ -1,7 +1,7 @@
-// ports/tests/smoke.cjs v1.9.22 | author: Peter | copyright (c) 2026 Peter
+// ports/tests/smoke.cjs v1.9.24 | author: Peter | copyright (c) 2026 Peter
 // created: 2026-12-15T19:20:51+08:00
-// updated: 2026-12-23T15:18:48+08:00
-// desc: 检查暂停峰值的保持时间、下降速度和最终清零。
+// updated: 2026-12-23T15:40:53+08:00
+// desc: 采集多个实际帧验证迷你频谱在黑胶页随音频变化，暂停后回到底线。
 
 const fs = require('node:fs/promises')
 const path = require('node:path')
@@ -9,7 +9,7 @@ const assert = require('node:assert/strict')
 /** Wait for the renderer. @param {number} n Milliseconds. @returns {Promise<void>} Timer. @throws None. */
 const delay = (n) => new Promise((r) => setTimeout(r, n))
 /**
- * Exercise paused marker timing, independent peak holds, timed drops and labeled spectrum bands, trim boundaries and playlist centering, treble rendering, iPhone X safe areas, the privacy reader, work identity, playback, tablet columns and both phone orientations in an isolated profile.
+ * Exercise live mini spectrum updates on vinyl, paused marker timing, independent peak holds, timed drops and labeled spectrum bands, trim boundaries and playlist centering, treble rendering, iPhone X safe areas, the privacy reader, work identity, playback, tablet columns and both phone orientations in an isolated profile.
  * @param {Electron.BrowserWindow} win Test window.
  * @param {Function} mini Mini window accessor.
  * @param {Electron.App} app Test runtime.
@@ -75,7 +75,18 @@ module.exports = async function smoke(win, mini, app, native) {
     await wait('playing && position>0')
     await delay(500)
     await snap('vinyl')
-    await run("$('bars').click();$('mini').click()")
+    await run("$('mini').click()")
+    await wait('miniOpen && !db.eq')
+    await delay(260)
+    const meterFrame = "document.querySelector('#meter canvas').toDataURL()"
+    const frames = new Set()
+    for (let i = 0; i < 10 && frames.size < 2; i++) {
+      frames.add(await run(meterFrame, mini()))
+      await delay(100)
+    }
+    assert.equal(frames.size, 2, 'mini spectrum must change during vinyl playback')
+    await snap('widget-vinyl', mini())
+    await run("$('bars').click()")
     await delay(550)
     await snap('eq')
     await snap('widget', mini())
@@ -150,6 +161,9 @@ module.exports = async function smoke(win, mini, app, native) {
     await snap('paused-peaks')
     await wait('!raf')
     await snap('paused')
+    await snap('widget-paused', mini())
+    assert.equal(await run("meter.getImageData(0,0,90,73).data.some((n,i)=>i%4===1 && n>150)", mini()), false)
+    assert.equal(await run("meter.getImageData(74,73,1,1).data[0]", mini()), 255)
     assert.equal(
       await run(
         "Array.from($('eq').getContext('2d').getImageData(0,0,840,400).data).some((n,i)=>i%4===1&&n>150)",

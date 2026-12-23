@@ -1,0 +1,20 @@
+<!-- widget_idle.xml v1.9.24 | author: Peter | copyright (c) 2026 Peter
+     created: 2026-12-23T15:37:45+08:00
+     updated: 2026-12-23T15:38:45+08:00
+     desc: 为组件暂停和加载状态绘制收至底部的频谱。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="62dp" android:height="62dp"
+    android:viewportWidth="100" android:viewportHeight="100">
+    <path android:fillColor="#061D24" android:pathData="M29,0H91Q100,0 100,9V91Q100,100 91,100H29Q0,100 0,71V29Q0,0 29,0Z"/>
+    <path android:fillColor="#10303A" android:pathData="M11,16H89V84H11Z"/>
+    <path android:fillColor="#29E8FA" android:pathData="M11,80h6V84h-6Z"/>
+    <path android:fillColor="#29E8FA" android:pathData="M20,80h6V84h-6Z"/>
+    <path android:fillColor="#29E8FA" android:pathData="M29,80h6V84h-6Z"/>
+    <path android:fillColor="#29E8FA" android:pathData="M38,80h6V84h-6Z"/>
+    <path android:fillColor="#29E8FA" android:pathData="M47,80h6V84h-6Z"/>
+    <path android:fillColor="#29E8FA" android:pathData="M56,80h6V84h-6Z"/>
+    <path android:fillColor="#29E8FA" android:pathData="M65,80h6V84h-6Z"/>
+    <path android:fillColor="#29E8FA" android:pathData="M74,80h6V84h-6Z"/>
+    <path android:fillColor="#FFDC32" android:pathData="M83,80h6V84h-6Z"/>
+    <path android:strokeColor="#061D24" android:strokeWidth="1.5" android:pathData="M19,16v68M28,16v68M37,16v68M46,16v68M55,16v68M64,16v68M73,16v68M82,16v68M11,20h78M11,24h78M11,28h78M11,32h78M11,36h78M11,40h78M11,44h78M11,48h78M11,52h78M11,56h78M11,60h78M11,64h78M11,68h78M11,72h78M11,76h78M11,80h78"/>
+</vector>

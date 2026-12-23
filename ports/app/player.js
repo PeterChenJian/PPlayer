@@ -1,7 +1,7 @@
-// ports/app/player.js v1.9.23 | author: Peter | copyright (c) 2026 Peter
+// ports/app/player.js v1.9.24 | author: Peter | copyright (c) 2026 Peter
 // created: 2026-12-15T19:20:51+08:00
-// updated: 2026-12-23T15:21:18+08:00
-// desc: 管理播放界面并将关于页邮箱调整到版权之前。
+// updated: 2026-12-23T15:37:45+08:00
+// desc: 向迷你窗口发送实测频谱与峰值，黑胶页也能独立显示。
 
 const audio = $('audio'),
   repeatKeys = ['repeat_off', 'repeat_all', 'repeat_one', 'repeat_shuffle']
@@ -18,7 +18,7 @@ let generation = 0,
   lastWrite = 0
 const peakRows = new Float32Array(18)
 const holdUntil = new Float64Array(18)
-let lastFrame = 0
+let lastFrame = 0, miniOpen = false, lastMiniFrame = 0
 let levels = Array(18).fill(0),
   pauseAt = -1000,
   raf = 0,
@@ -74,7 +74,7 @@ function progress(force = false) {
     save()
   }
 }
-/** Render the indexed phone title, media metadata and widget state. @returns {void} @throws None. */
+/** Refresh controls and restart spectrum sampling for either visible display. @returns {void} @throws None. */
 function refresh() {
   const track = current(),
     name = track ? titleOf(track) : t('empty_list_cannot_play'),
@@ -100,7 +100,7 @@ function refresh() {
   $('stage').setAttribute('aria-label', t(db.eq ? 'eq_page' : 'vinyl_page'))
   $('bars').className = db.eq ? 'active' : ''
   $('disc').className = db.eq ? '' : 'active'
-  if (db.eq && !raf) raf = requestAnimationFrame(spectrum)
+  if ((db.eq || miniOpen) && !raf) raf = requestAnimationFrame(spectrum)
   host.call('status', {
     title: name,
     playing,
@@ -198,13 +198,14 @@ function updatePeak(i, rows, now, previous) {
   return peakRows[i]
 }
 
-/** Keep HIGH on narrow displays and animate held peaks beyond the paused bar fade.
+/** Sample once for both displays and throttle mini frames to 20 Hz, always sending the final idle frame.
  * @param {number} now Animation timestamp. @returns {void} @throws None. */
 function spectrum(now) {
   raf = 0
-  if (!db.eq) return
+  if (!db.eq && !miniOpen) return
   const canvas = $('eq'), g = canvas.getContext('2d')
-  g.clearRect(0, 0, 840, 520)
+  const bands = miniOpen ? [] : null
+  if (db.eq) g.clearRect(0, 0, 840, 520)
   if (playing && fft) fft.getByteFrequencyData(samples)
   const scale = Math.max(0, Math.min(1, 1 - (now - pauseAt) / 500))
   const elapsed = lastFrame ? Math.max(0, now - lastFrame) : 0
@@ -227,6 +228,9 @@ function spectrum(now) {
     const rows = (playing ? levels[i] : (falling[i] || 0) * scale) * eqRows / 44
     const count = Math.round(rows)
     const marker = Math.round(playing ? updatePeak(i,rows,now,lastFrame) : Math.max(0, peakRows[i] - drop))
+    if (marker > 0) visiblePeak = true
+    if (bands) bands.push(count, marker)
+    if (!db.eq) continue
     const x = i * 47
     for (let j = 0; j < eqRows; j++) {
       g.fillStyle = j >= count ? '#1e3036' : high ? '#ffdc32' : 'rgb(' + Math.min(255, 7*j) + ',232,250)'
@@ -238,7 +242,6 @@ function spectrum(now) {
       }
     }
     if (marker > 0) {
-      visiblePeak = true
       g.fillStyle = high ? '#fff092' : '#f3feff'
       g.fillRect(x,390-marker*6,39,3)
     }
@@ -247,7 +250,12 @@ function spectrum(now) {
     g.fillText(eqLabels[i],x+19.5,475,high ? 39 : 42)
   }
   lastFrame = now
-  if (playing || scale > 0 || visiblePeak) raf = requestAnimationFrame(spectrum)
+  const animate = playing || scale > 0 || visiblePeak
+  if (bands && (!animate || now - lastMiniFrame >= 50)) {
+    lastMiniFrame = now
+    host.call('spectrum', bands)
+  }
+  if (animate) raf = requestAnimationFrame(spectrum)
 }
 let nativeLevels = null
 /**
@@ -430,8 +438,13 @@ function command(key) {
     if (!document.body.classList.toggle('collapsed')) locateTrack()
   }
 }
-/** Apply native events to the still-current generation. @param {object} e Host event. @returns {void} @throws None. */
+/** Subscribe to mini window changes and apply native playback events to the current generation. @param {object} e Host event. @returns {void} @throws None. */
 function nativeEvent(e) {
+  if (typeof e.miniOpen === 'boolean') {
+    miniOpen = e.miniOpen
+    if (miniOpen && !raf) raf = requestAnimationFrame(spectrum)
+    return
+  }
   if (e.command === 'play' || e.command === 'pause') {
     if ((e.command === 'play') !== wanted) command('toggle')
     return

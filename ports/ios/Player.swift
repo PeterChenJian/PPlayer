@@ -1,7 +1,7 @@
-// ports/ios/Player.swift v1.9.18 | author: Peter | copyright (c) 2026 Peter
+// ports/ios/Player.swift v1.9.24 | author: Peter | copyright (c) 2026 Peter
 // created: 2026-12-15T19:20:51+08:00
-// updated: 2026-12-23T14:26:32+08:00
-// desc: 由原生播放器在锁屏时遵守列表片尾边界并支持全段试听。
+// updated: 2026-12-23T15:38:45+08:00
+// desc: 通过共享播放状态更新组件，停止为组件解码音频封面。
 
 import UIKit
 import WebKit
@@ -59,7 +59,6 @@ final class PlayerViewController: UIViewController, WKScriptMessageHandlerWithRe
     private var analysis: LocalSpectrum?
     private var wantsSpectrum = false
     private var previousWidget = ""
-    private var coverTask: Task<Void, Never>?
     private var transportStatus: NSKeyValueObservation?
     private var pendingStart: Bool?
     private var itemStatus: NSKeyValueObservation?
@@ -175,7 +174,7 @@ final class PlayerViewController: UIViewController, WKScriptMessageHandlerWithRe
         ]
     }
 
-    /// Prepare a local file and apply the playlist bounds after AVFoundation resolves duration.
+    /// Load local audio and playlist bounds without decoding widget artwork.
     /// - Parameter a: Selection, generation, position, intro and outro seconds and autoplay intent.
     /// - Returns: Void.
     /// - Throws: Invalid identifiers, unavailable files or restricted URLs.
@@ -191,22 +190,6 @@ final class PlayerViewController: UIViewController, WKScriptMessageHandlerWithRe
         titleText = a["title"] as? String ?? "PPlayer"
         let current = generation
         let item = AVPlayerItem(url: url)
-        coverTask?.cancel()
-        let shared = UserDefaults(suiteName: Shared.group)
-        shared?.removeObject(forKey: "cover")
-        WidgetCenter.shared.reloadTimelines(ofKind: Shared.kind)
-        if url.isFileURL {
-            coverTask = Task {
-                guard let entries = try? await item.asset.load(.commonMetadata),
-                      let picture = entries.first(where: { $0.commonKey == .commonKeyArtwork }),
-                      let data = try? await picture.load(.dataValue), !Task.isCancelled,
-                      data.count < 8_388_608, let image = UIImage(data: data),
-                      let small = await image.byPreparingThumbnail(ofSize: CGSize(width: 192, height: 192)),
-                      !Task.isCancelled, self.generation == current else { return }
-                shared?.set(small.jpegData(compressionQuality: 0.85), forKey: "cover")
-                WidgetCenter.shared.reloadTimelines(ofKind: Shared.kind)
-            }
-        }
         analysis = url.isFileURL ? LocalSpectrum(url: url) : nil
         if let completion { NotificationCenter.default.removeObserver(completion) }
         completion = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
@@ -253,7 +236,7 @@ final class PlayerViewController: UIViewController, WKScriptMessageHandlerWithRe
             ? CMTime(seconds: length - seconds, preferredTimescale: 600) : .invalid
     }
 
-    /// Serve playback, waveform previews, editor boundaries and local file operations.
+    /// Publish widget state and serve playback, waveform previews and local files.
     /// - Parameters:
     ///   - userContentController: Player message channel.
     ///   - message: Action and JSON arguments.
@@ -275,7 +258,6 @@ final class PlayerViewController: UIViewController, WKScriptMessageHandlerWithRe
             case "stop":
                 pendingStart = nil
                 generation = -1
-                coverTask?.cancel()
                 itemStatus = nil
                 player.pause()
                 player.replaceCurrentItem(with: nil)

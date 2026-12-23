@@ -1,7 +1,7 @@
-<!-- README.md v1.9.10 | author: Peter | copyright (c) 2026 Peter
+<!-- README.md v1.9.24 | author: Peter | copyright (c) 2026 Peter
      created: 2026-12-16T09:30:13+08:00
-     updated: 2026-12-17T09:32:33+08:00
-     desc: Explain how to check the work ID and compare source files offline. -->
+     updated: 2026-12-23T15:38:45+08:00
+     desc: Explain how the mini spectrum behaves on desktop and mobile. -->
 
 # PPlayer · 纯听
 
@@ -58,7 +58,7 @@ Playlists and playback positions stay on your device. Android requires audio rec
 
 Long-press an empty area of the home screen, open **Widgets**, and drag **PPlayer** or **纯听** onto the screen. On supported launchers, you can also tap the version number at the bottom of the player and choose **Add widget**.
 
-The widget uses a 4 × 1 grid by default. It shows embedded cover art when available and a landscape illustration otherwise. Tap the artwork or title to open the player. From left to right, the controls are previous track, back five seconds, play or pause, forward five seconds and next track.
+The widget uses a 4 × 1 grid by default. Android and Apple home screen widgets switch between a nine-band spectrum icon during playback and a baseline when paused or loading. The desktop mini player displays live audio levels, including when the main window shows the record. Tap the spectrum or title to open the player. From left to right, the controls are previous track, back five seconds, play or pause, forward five seconds and next track.
 
 If your launcher still reserves two rows after an update, long-press the widget to resize it or add it again. The widget and app share a playback queue and resume position across restarts.
 

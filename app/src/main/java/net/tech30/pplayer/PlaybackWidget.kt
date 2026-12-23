@@ -1,7 +1,7 @@
-// PlaybackWidget.kt v1.9.8 | author: Peter | copyright (c) 2026 Peter
+// PlaybackWidget.kt v1.9.24 | author: Peter | copyright (c) 2026 Peter
 // created: 2026-12-15T15:03:55+08:00
-// updated: 2026-12-16T08:35:46+08:00
-// desc: 组件只恢复本地队列，同时兼容旧版演示曲目数字标识。
+// updated: 2026-12-23T15:37:45+08:00
+// desc: 根据播放状态切换组件频谱，取消封面读取以免覆盖频谱。
 
 package net.tech30.pplayer
 
@@ -13,19 +13,6 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.widget.RemoteViews
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.Rect
-import android.graphics.RectF
-import android.media.MediaMetadataRetriever
-import android.net.Uri
-import android.os.Handler
-import android.os.Looper
-import java.util.concurrent.Executors
-
 /** 由应用和桌面共同读取的本地续播信息。 */
 internal data class PlaybackResume(
     val tracks: List<Track>, val index: Int, val position: Int, val duration: Int,
@@ -64,7 +51,7 @@ internal data class PlaybackResume(
 
 class PlaybackWidget : AppWidgetProvider() {
     /**
-     * 新增或重建组件时，恢复曲名并异步读取本地封面。
+     * 新增或重建组件时，恢复曲名与频谱状态。
      * @param context 接收广播的上下文
      * @param appWidgetManager 系统组件管理器
      * @param appWidgetIds 本次需要更新的实例
@@ -75,7 +62,7 @@ class PlaybackWidget : AppWidgetProvider() {
             State(it.tracks.getOrNull(it.index), false)
         }
         latest = state
-        update(context, appWidgetManager, appWidgetIds, state)
+        appWidgetManager.updateAppWidget(appWidgetIds, render(context, state))
     }
 
     private data class State(val track: Track?, val playing: Boolean, val loading: Boolean = false)
@@ -84,7 +71,7 @@ class PlaybackWidget : AppWidgetProvider() {
         private var latest: State? = null
 
         /**
-         * 保留标题与播控状态，在已添加组件时同步封面。
+         * 保留标题与播控状态，在已添加组件时同步频谱。
          * @param service 当前播放服务
          * @param playing 是否处于播放或缓冲状态
          * @return Unit，无额外异常
@@ -94,7 +81,7 @@ class PlaybackWidget : AppWidgetProvider() {
             latest = state
             val manager = AppWidgetManager.getInstance(service)
             val ids = manager.getAppWidgetIds(ComponentName(service, PlaybackWidget::class.java))
-            if (ids.isNotEmpty()) update(service, manager, ids, state)
+            if (ids.isNotEmpty()) manager.updateAppWidget(ids, render(service, state))
         }
 
         /**
@@ -110,81 +97,8 @@ class PlaybackWidget : AppWidgetProvider() {
             else PendingIntent.getService(context, 1, intent, PendingIntent.FLAG_IMMUTABLE)
         }
 
-        private val artworkWorker = Executors.newSingleThreadExecutor()
-        private val main = Handler(Looper.getMainLooper())
-        private var artworkUri: Uri? = null
-        private var artwork: Bitmap? = null
-
         /**
-         * 先显示当前封面或插画，切歌时在后台读取新封面，丢弃过期结果。
-         * @param context 组件或服务上下文
-         * @param manager 桌面组件管理器
-         * @param ids 需要刷新的组件编号
-         * @param state 当前曲目和播放状态
-         * @return Unit，封面不可用时保留插画，无额外异常
-         */
-        private fun update(context: Context, manager: AppWidgetManager, ids: IntArray, state: State) {
-            val uri = state.track?.uri?.takeIf { it.scheme == "content" || it.scheme == "file" }
-            val changed = uri != artworkUri
-            if (changed) {
-                artworkUri = uri
-                artwork = null
-            }
-            manager.updateAppWidget(ids, render(context, state))
-            if (!changed || uri == null) return
-            val app = context.applicationContext
-            artworkWorker.execute {
-                val bitmap = readCover(app, uri) ?: return@execute
-                main.post {
-                    val current = latest ?: return@post
-                    if (artworkUri == uri) {
-                        artwork = bitmap
-                        manager.updateAppWidget(ComponentName(app, PlaybackWidget::class.java), render(app, current))
-                    }
-                }
-            }
-        }
-
-        /**
-         * 降采样音频内嵌封面，居中裁成与组件相同圆角的方图。
-         * @param context 应用上下文
-         * @param uri 本地音频地址
-         * @return 小尺寸封面，缺图、权限失效或解码异常时返回 null
-         */
-        private fun readCover(context: Context, uri: Uri): Bitmap? {
-            try {
-                val reader = MediaMetadataRetriever()
-                val bytes = try {
-                    reader.setDataSource(context, uri)
-                    reader.embeddedPicture ?: return null
-                } finally {
-                    reader.release()
-                }
-                val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-                while (maxOf(options.outWidth, options.outHeight) / options.inSampleSize > 512) {
-                    options.inSampleSize *= 2
-                }
-                options.inJustDecodeBounds = false
-                val source = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return null
-                val side = minOf(source.width, source.height)
-                val x = (source.width - side) / 2
-                val y = (source.height - side) / 2
-                val result = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888)
-                val bounds = RectF(0f, 0f, 192f, 192f)
-                val canvas = Canvas(result)
-                canvas.clipPath(Path().apply {
-                    addRoundRect(bounds, floatArrayOf(56f,56f,17f,17f,17f,17f,56f,56f), Path.Direction.CW)
-                })
-                canvas.drawBitmap(source, Rect(x, y, x + side, y + side), bounds, Paint(Paint.FILTER_BITMAP_FLAG))
-                return result
-            } catch (_: Exception) {
-                return null
-            }
-        }
-
-        /**
-         * 按播放器语言绑定方形封面、标题和五键播控，空列表引导用户打开应用。
+         * 按播放器语言绑定播放或待机频谱、标题和五键播控，空列表引导用户打开应用。
          * @param context 组件或播放服务上下文
          * @param state 当前播放快照
          * @return 可供桌面启动器展示的 RemoteViews，无额外异常
@@ -205,9 +119,8 @@ class PlaybackWidget : AppWidgetProvider() {
                 setContentDescription(R.id.widgetPrevious, ui.getString(R.string.previous))
                 setContentDescription(R.id.widgetNext, ui.getString(R.string.next))
                 setTextViewText(R.id.widgetTitle, state.track?.displayTitle(ui) ?: ui.getString(R.string.empty_list_cannot_play))
-                val cover = artwork
-                if (cover == null) setImageViewResource(R.id.widgetOpen, R.drawable.widget_cover)
-                else setImageViewBitmap(R.id.widgetOpen, cover)
+                setImageViewResource(R.id.widgetOpen,
+                    if (state.playing && !state.loading) R.drawable.widget_cover else R.drawable.widget_idle)
                 setViewVisibility(R.id.widgetLoading, if (state.loading) android.view.View.VISIBLE else android.view.View.GONE)
                 setImageViewResource(R.id.widgetToggle, when {
                     state.loading -> android.R.color.transparent

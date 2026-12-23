@@ -1,9 +1,9 @@
-// ports/desktop/main.cjs v1.9.18 | author: Peter | copyright (c) 2026 Peter
+// ports/desktop/main.cjs v1.9.24 | author: Peter | copyright (c) 2026 Peter
 // created: 2026-12-15T19:20:51+08:00
-// updated: 2026-12-23T14:26:32+08:00
-// desc: 为片头片尾面板按需读取已获授权的小型本地音频。
+// updated: 2026-12-23T15:37:45+08:00
+// desc: 仅当迷你窗口打开时转发主播放器的实时频谱，去掉封面异步覆盖。
 
-const { app, nativeImage, BrowserWindow, ipcMain, dialog, protocol, Menu } = require('electron')
+const { app, BrowserWindow, ipcMain, dialog, protocol, Menu } = require('electron')
 const fs = require('node:fs/promises')
 const path = require('node:path')
 const { pathToFileURL, fileURLToPath } = require('node:url')
@@ -18,38 +18,6 @@ let files = {},
   win,
   mini,
   state
-let coverId = '',
-  cover
-/** Read only embedded artwork from imported audio and retain one thumbnail.
- * @param {string} id Imported track identifier.
- * @returns {Promise<void>} Published thumbnail when available. @throws None, malformed artwork falls back to the landscape.
- */
-async function updateCover(id) {
-  coverId = id
-  cover = null
-  if (!Object.hasOwn(files, id)) return
-  try {
-    const { parseFile } = await import('music-metadata')
-    const pic = (await parseFile(files[id], { duration: false })).common.picture?.[0]
-    if (coverId !== id || !pic || pic.data.length > 8388608) return
-    const image = nativeImage.createFromBuffer(Buffer.from(pic.data))
-    if (image.isEmpty()) return
-    const { width, height } = image.getSize(),
-      side = Math.min(width, height)
-    cover = image
-      .crop({
-        x: Math.floor((width - side) / 2),
-        y: Math.floor((height - side) / 2),
-        width: side,
-        height: side,
-      })
-      .resize({ width: 192, height: 192 })
-      .toDataURL()
-    mini?.webContents.send('event', { state, cover })
-  } catch {
-    /* An unreadable picture must not interrupt playback. */
-  }
-}
 const media = new Map()
 protocol.registerSchemesAsPrivileged([
   {
@@ -113,7 +81,7 @@ async function importNext() {
   if (tracks.length) job.first = false
   return { tracks, found: job.found, skipped: job.skipped, scanning: !!todo.length, done: !todo.length && !pending.length }
 }
-/** Create an isolated player or floating controller. @param {boolean} small Mini view flag. @returns {BrowserWindow} New window. @throws Error if Electron cannot create a window. */
+/** Create the player or subscribe a ready mini window to live spectrum frames. @param {boolean} small Mini view flag. @returns {BrowserWindow} New window. @throws Error if Electron cannot create a window. */
 function windowFor(small) {
   const view = new BrowserWindow({
     width: small ? 510 : 1020,
@@ -140,11 +108,14 @@ function windowFor(small) {
   view.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   view.webContents.on('will-navigate', (e) => e.preventDefault())
   if (small)
-    view.webContents.on('did-finish-load', () => view.webContents.send('event', { state, cover }))
+    view.webContents.on('did-finish-load', () => {
+      view.webContents.send('event', { state })
+      win.webContents.send('event', { miniOpen: true })
+    })
   view.loadFile(path.join(__dirname, small ? 'mini.html' : 'index.html'))
   return view
 }
-/** Route a local action, limiting waveform reads to authorized files of bounded size. @param {Electron.IpcMainInvokeEvent} event Caller. @param {string} key Action. @param {object} a Payload. @returns {Promise<unknown>} Action result. @throws Error for unsupported actions or unavailable files. */
+/** Forward spectrum frames to the mini window and restrict waveform reads to authorized files. @param {Electron.IpcMainInvokeEvent} event Caller. @param {string} key Action. @param {object} a Payload. @returns {Promise<unknown>} Action result. @throws Error for unsupported actions or unavailable files. */
 async function invoke(event, key, a = {}) {
   if (event.sender === mini?.webContents) {
     if (key === 'control' && ['toggle', 'next', 'previous', 'rewind', 'forward'].includes(a.command))
@@ -175,16 +146,19 @@ async function invoke(event, key, a = {}) {
     }
     case 'source':
       return playable(a)
+    case 'spectrum':
+      mini?.webContents.send('event', { bands: a })
+      return
     case 'status':
       state = a
-      if (coverId !== a.id) updateCover(a.id)
-      mini?.webContents.send('event', { state, cover })
+      mini?.webContents.send('event', { state })
       return
     case 'widget':
       if (!mini) {
         mini = windowFor(true)
         mini.on('closed', () => {
           mini = null
+          if (win && !win.isDestroyed()) win.webContents.send('event', { miniOpen: false })
         })
       }
       if (!test) mini.show()

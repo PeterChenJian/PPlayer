@@ -1,7 +1,7 @@
-<!-- ports/desktop/mini.html v1.9.0 | author: Peter | copyright (c) 2026 Peter
+<!-- ports/desktop/mini.html v1.9.24 | author: Peter | copyright (c) 2026 Peter
      created: 2026-12-15T19:20:51+08:00
-     updated: 2026-12-15T19:20:51+08:00
-     desc: 展示置顶播放器的封面、标题和五键播控，便于主窗口最小化后操作。 -->
+     updated: 2026-12-23T15:37:45+08:00
+     desc: 将封面替换为可点击的频谱画布，保留原有五键布局与拖动区域。 -->
 <!doctype html>
 <html>
   <head>
@@ -27,16 +27,17 @@
         overflow: hidden;
         -webkit-app-region: drag;
       }
-      img {
+      #meter {
         width: 90px;
         height: 90px;
         margin: 5px;
         border-radius: 20px 9px 9px 20px;
-        object-fit: cover;
+        padding: 0;
+        overflow: hidden;
         cursor: pointer;
       }
       button,
-      img {
+      #meter {
         -webkit-app-region: no-drag;
       }
       main {
@@ -91,7 +92,7 @@
     </style>
   </head>
   <body>
-    <img src="cover.png" alt="PPlayer" />
+    <button id="meter" aria-label="PPlayer"><canvas width="90" height="90"></canvas></button>
     <main>
       <button id="title">PPlayer</button>
       <nav></nav>
