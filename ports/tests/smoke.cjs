@@ -1,7 +1,7 @@
-// ports/tests/smoke.cjs v1.9.21 | author: Peter | copyright (c) 2026 Peter
+// ports/tests/smoke.cjs v1.9.22 | author: Peter | copyright (c) 2026 Peter
 // created: 2026-12-15T19:20:51+08:00
-// updated: 2026-12-23T15:06:14+08:00
-// desc: 验证每列峰值独立保持、回落、刷新及暂停清零。
+// updated: 2026-12-23T15:18:48+08:00
+// desc: 检查暂停峰值的保持时间、下降速度和最终清零。
 
 const fs = require('node:fs/promises')
 const path = require('node:path')
@@ -9,7 +9,7 @@ const assert = require('node:assert/strict')
 /** Wait for the renderer. @param {number} n Milliseconds. @returns {Promise<void>} Timer. @throws None. */
 const delay = (n) => new Promise((r) => setTimeout(r, n))
 /**
- * Exercise independent peak holds, timed drops and labeled spectrum bands, trim boundaries and playlist centering, treble rendering, iPhone X safe areas, the privacy reader, work identity, playback, tablet columns and both phone orientations in an isolated profile.
+ * Exercise paused marker timing, independent peak holds, timed drops and labeled spectrum bands, trim boundaries and playlist centering, treble rendering, iPhone X safe areas, the privacy reader, work identity, playback, tablet columns and both phone orientations in an isolated profile.
  * @param {Electron.BrowserWindow} win Test window.
  * @param {Function} mini Mini window accessor.
  * @param {Electron.App} app Test runtime.
@@ -125,7 +125,30 @@ module.exports = async function smoke(win, mini, app, native) {
     assert.equal(await run('levels.length===18 && Math.max(...levels)>2'), true)
     await run("document.getElementById('toggle').click()", mini())
     await wait('!playing')
+    const pausedMarkers = await run(`(() => {
+      const original = peakRows.slice()
+      const draw = ms => {
+        cancelAnimationFrame(raf)
+        spectrum(pauseAt + ms)
+        const pixels = $('eq').getContext('2d').getImageData(0,0,1,391).data
+        for (let row = 63; row > 0; row--) {
+          if (pixels[(390 - row * 6) * 4] === 243) return row
+        }
+        return 0
+      }
+      try {
+        peakRows[0] = 50
+        return [draw(200),draw(1200),draw(2200),draw(3600)]
+      } finally {
+        peakRows.set(original)
+        cancelAnimationFrame(raf)
+        spectrum(performance.now())
+      }
+    })()`)
+    assert.deepEqual(pausedMarkers, [50,31,12,0])
     await delay(720)
+    await snap('paused-peaks')
+    await wait('!raf')
     await snap('paused')
     assert.equal(
       await run(

@@ -1,7 +1,7 @@
-// ports/app/player.js v1.9.21 | author: Peter | copyright (c) 2026 Peter
+// ports/app/player.js v1.9.22 | author: Peter | copyright (c) 2026 Peter
 // created: 2026-12-15T19:20:51+08:00
-// updated: 2026-12-23T15:06:14+08:00
-// desc: 使用帧时间控制频谱主柱和峰值线的不同下降速度。
+// updated: 2026-12-23T15:18:48+08:00
+// desc: 单行显示窄屏频点与 HIGH，暂停后保持峰值再匀速下降。
 
 const audio = $('audio'),
   repeatKeys = ['repeat_off', 'repeat_all', 'repeat_one', 'repeat_shuffle']
@@ -198,7 +198,7 @@ function updatePeak(i, rows, now, previous) {
   return peakRows[i]
 }
 
-/** Draw the fast spectrum and an independently falling peak marker per band.
+/** Keep HIGH on narrow displays and animate held peaks beyond the paused bar fade.
  * @param {number} now Animation timestamp. @returns {void} @throws None. */
 function spectrum(now) {
   raf = 0
@@ -208,6 +208,8 @@ function spectrum(now) {
   if (playing && fft) fft.getByteFrequencyData(samples)
   const scale = Math.max(0, Math.min(1, 1 - (now - pauseAt) / 500))
   const elapsed = lastFrame ? Math.max(0, now - lastFrame) : 0
+  const drop = Math.max(0, now - pauseAt - 200) * 0.019
+  let visiblePeak = false
   const narrow = Math.min(canvas.clientWidth, canvas.clientHeight*840/520) < 450
   g.textAlign = 'center'
   g.font = narrow ? '600 23px system-ui' : '600 17px system-ui'
@@ -224,7 +226,7 @@ function spectrum(now) {
     }
     const rows = (playing ? levels[i] : (falling[i] || 0) * scale) * eqRows / 44
     const count = Math.round(rows)
-    const marker = Math.round(playing ? updatePeak(i,rows,now,lastFrame) : peakRows[i]*scale)
+    const marker = Math.round(playing ? updatePeak(i,rows,now,lastFrame) : Math.max(0, peakRows[i] - drop))
     const x = i * 47
     for (let j = 0; j < eqRows; j++) {
       g.fillStyle = j >= count ? '#1e3036' : high ? '#ffdc32' : 'rgb(' + Math.min(255, 7*j) + ',232,250)'
@@ -235,15 +237,17 @@ function spectrum(now) {
         g.globalAlpha = 1
       }
     }
-    if (marker > 1) {
+    if (marker > 0) {
+      visiblePeak = true
       g.fillStyle = high ? '#fff092' : '#f3feff'
       g.fillRect(x,390-marker*6,39,3)
     }
+    if (narrow && i % 2 && !high) continue
     g.fillStyle = high ? '#ffdc32' : '#c6d6de'
-    g.fillText(eqLabels[i],x+19.5,narrow ? 465+(i%2)*30 : 475,high ? 40 : 43)
+    g.fillText(eqLabels[i],x+19.5,475,high ? 39 : 42)
   }
   lastFrame = now
-  if (playing || scale > 0) raf = requestAnimationFrame(spectrum)
+  if (playing || scale > 0 || visiblePeak) raf = requestAnimationFrame(spectrum)
 }
 let nativeLevels = null
 /**

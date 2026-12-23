@@ -1,7 +1,7 @@
-// PlayerStage.kt v1.9.21 | author: Peter | copyright (c) 2026 Peter
+// PlayerStage.kt v1.9.22 | author: Peter | copyright (c) 2026 Peter
 // created: 2026-12-15T09:37:00+08:00
-// updated: 2026-12-23T15:06:14+08:00
-// desc: 为 Android 频谱绘制独立保持和缓降的峰值线。
+// updated: 2026-12-23T15:18:48+08:00
+// desc: 在小屏单行保留 HIGH，并让暂停峰值独立缓降。
 
 package net.tech30.pplayer
 
@@ -213,7 +213,7 @@ class PlayerStage(context: Context, attrs: AttributeSet) : FrameLayout(context, 
     }
 
     /**
-     * 各列峰值独立保持 200 毫秒再每秒下降 19 格，暂停后与主柱同步线性归零。
+     * 各列峰值独立保持 200 毫秒再每秒下降 19 格，暂停时重新保持，小屏单行保留 HIGH。
      * @param canvas 频谱页画布
      * @return Unit，无异常，采样失败时不显示虚构频率
      */
@@ -225,13 +225,15 @@ class PlayerStage(context: Context, attrs: AttributeSet) : FrameLayout(context, 
         val scale = if (running) 1f else fallStartMs?.let {
             (1f - (now - it) / 500f).coerceIn(0f, 1f)
         } ?: 0f
+        val drop = fallStartMs?.let { (now - it - 200L).coerceAtLeast(0L) * .019f } ?: 0f
+        var visiblePeak = false
         val w = min(width * .92f, height * 1.28f)
         val col = w / levels.size
         val rows = 63
         val narrow = w < 450*density
         val font = min(12*density, col * if (narrow) .52f else .39f)
         val indicator = if (resources.configuration.smallestScreenWidthDp >= 600) 42*density else 24*density
-        val reserved = indicator + font * (if (narrow) 3.2f else 2f)
+        val reserved = indicator + font * 2f
         val row = min(w / 115f, (height - reserved).coerceAtLeast(1f)/76f)
         val baseline = min(height / 2f + row * 20, height - reserved - row*10)
         val captionY = baseline + 10*row + font
@@ -261,7 +263,7 @@ class PlayerStage(context: Context, attrs: AttributeSet) : FrameLayout(context, 
             }
             val treble = i == levels.lastIndex
             val lit = (levels[i] * 3 * scale).roundToInt()
-            val peak = (peaks[i] * scale).roundToInt()
+            val peak = (peaks[i] - drop).coerceAtLeast(0f).roundToInt()
             val left = (width - w) / 2 + i * col + col * .08f
             val right = left + col * .84f
             for (j in 0 until rows) {
@@ -277,19 +279,20 @@ class PlayerStage(context: Context, attrs: AttributeSet) : FrameLayout(context, 
                     canvas.drawRect(left, baseline + (j + .33f) * row, right, baseline + (j + 1) * row, paint)
                 }
             }
-            if (peak > 1) {
+            if (peak > 0) {
+                visiblePeak = true
                 val y = baseline - row * peak
                 paint.color = if (treble) 0xfffff092.toInt() else 0xfff3feff.toInt()
                 canvas.drawRect(left, y - row * .5f, right, y, paint)
             }
+            if (narrow && i % 2 == 1 && !treble) continue
             caption.color = if (treble) 0xffffdc32.toInt() else 0xffc6d6de.toInt()
             caption.textSize = font
             caption.textScaleX = 1f
-            caption.textScaleX = min(1f, col * .94f / caption.measureText(labels[i]))
-            val y = captionY + if (narrow && i%2 == 1) font * 1.3f else 0f
-            canvas.drawText(labels[i], (left+right)/2, y, caption)
+            caption.textScaleX = min(1f, col * .88f / caption.measureText(labels[i]))
+            canvas.drawText(labels[i], (left+right)/2, captionY, caption)
         }
         lastFrame = now
-        if (running) postInvalidateDelayed(33) else if (scale > 0f) postInvalidateOnAnimation()
+        if (running) postInvalidateDelayed(33) else if (scale > 0f || visiblePeak) postInvalidateOnAnimation()
     }
 }
