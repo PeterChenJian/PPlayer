@@ -1,7 +1,7 @@
-// ports/tests/smoke.cjs v1.9.16 | author: Peter | copyright (c) 2026 Peter
+// ports/tests/smoke.cjs v1.9.17 | author: Peter | copyright (c) 2026 Peter
 // created: 2026-12-15T19:20:51+08:00
-// updated: 2026-12-22T18:11:40+08:00
-// desc: 验证不同采样率的频段边界，以及高音信号在黄色柱的实际绘制和暂停回落。
+// updated: 2026-12-23T13:44:17+08:00
+// desc: 验证长列表重开和切换时的曲目定位，以及用户手动滚动后的刷新行为。
 
 const fs = require('node:fs/promises')
 const path = require('node:path')
@@ -9,7 +9,7 @@ const assert = require('node:assert/strict')
 /** Wait for the renderer. @param {number} n Milliseconds. @returns {Promise<void>} Timer. @throws None. */
 const delay = (n) => new Promise((r) => setTimeout(r, n))
 /**
- * Exercise treble rendering, iPhone X safe areas, the privacy reader, work identity, playback, tablet columns and both phone orientations in an isolated profile.
+ * Exercise playlist centering, treble rendering, iPhone X safe areas, the privacy reader, work identity, playback, tablet columns and both phone orientations in an isolated profile.
  * @param {Electron.BrowserWindow} win Test window.
  * @param {Function} mini Mini window accessor.
  * @param {Electron.App} app Test runtime.
@@ -268,6 +268,29 @@ module.exports = async function smoke(win, mini, app, native) {
     await run("add(true)")
     assert.equal(await run('currentList().tracks.length'), before + 1202)
     console.log('PASS cancellation, playback, 1201 files, 8 nested directories, delta +1')
+    const centered = `(() => {
+      const row = document.querySelector('#rows .row.active').getBoundingClientRect()
+      const box = $('rows').getBoundingClientRect()
+      return row.height > 0 && Math.abs(row.top + row.bottom - box.top - box.bottom) < 3
+    })()`
+    await run("load('demo',currentList().tracks[600].id,false);command('queue');command('queue')")
+    await wait('ready && !playing && ' + centered)
+    await snap('paused-track')
+    assert.equal(await run("$('rows').scrollTop=123;renderList();$('rows').scrollTop"), 123)
+    await run(`db.lists.push({id:'extra',name:'Second list',tracks:currentList().tracks.slice(700,800)});renderList()
+      document.querySelector('.library-field select').value='extra'
+      document.querySelector('.library-field select').onchange()`)
+    await wait("ready && db.list==='extra' && $('rows').scrollTop===0")
+    await run(`load('extra',currentList().tracks[50].id,false)
+      document.querySelector('.library-field select').value='demo'
+      document.querySelector('.library-field select').onchange()`)
+    await wait("ready && db.id===currentList().tracks[600].id && " + centered)
+    win.setSize(390, 844)
+    await delay(350)
+    await run("usePhoneLayout();command('queue');document.querySelectorAll('.playlist-card .item')[db.lists.length-1].click()")
+    await wait("ready && db.list==='extra' && db.id===currentList().tracks[50].id && " + centered)
+    await snap('phone-restored-track')
+    console.log('PASS centered paused track, manual scroll, new list, desktop and phone resume')
     app.exit(0)
   } catch (error) {
     console.error(error)

@@ -1,7 +1,7 @@
-// MainActivity.kt v1.9.10 | author: Peter | copyright (c) 2026 Peter
+// MainActivity.kt v1.9.17 | author: Peter | copyright (c) 2026 Peter
 // created: 2026-12-13T15:00+08:00
-// updated: 2026-12-17T09:28:39+08:00
-// desc: 关于页展示稳定作品编号与当前源码摘要前缀，便于离线核对。
+// updated: 2026-12-23T13:46:50+08:00
+// desc: 手机和平板进入曲目页时按文件标识定位，恢复服务连接后同步初始位置。
 
 package net.tech30.pplayer
 
@@ -66,7 +66,7 @@ class MainActivity : Activity() {
 
     private val playbackConnection = object : ServiceConnection {
         /**
-         * 连接现有播放或恢复与桌面组件共享的队列。
+         * 恢复与桌面组件共享的队列，并定位已打开的曲目页。
          * @param name 服务组件名
          * @param binder 同进程播放服务 Binder
          * @return Unit，无异常
@@ -77,6 +77,7 @@ class MainActivity : Activity() {
             service.onChanged = ::renderPlayback
             if (service.currentTrack == null) service.restore()
             else renderPlayback(null)
+            if (sheetOpen && onTrackPage) locateTrack()
         }
 
         /** @param name 已断开的服务组件名 */
@@ -93,7 +94,7 @@ class MainActivity : Activity() {
         }
     }
 
-    /** 初始化播放器并按最小宽度装配平板。@param savedInstanceState 系统页面状态 @return Unit，无额外异常。 */
+    /** 初始化播放器并在平板重开侧栏时定位当前曲目。@param savedInstanceState 系统页面状态 @return Unit，无额外异常。 */
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
@@ -108,6 +109,7 @@ class MainActivity : Activity() {
                 if (sheetOpen) closeSheet() else {
                     sheetOpen = true
                     binding.scrim.visibility = View.VISIBLE
+                    if (onTrackPage) locateTrack()
                 }
             }
             sheetOpen = true
@@ -516,7 +518,7 @@ class MainActivity : Activity() {
         renderPlaylists()
     }
 
-    /** 显示当前语言的列表名及曲目，返回箭头回到第一层。返回 Unit，无额外异常。 */
+    /** 显示列表及曲目并定位到播放记录。返回 Unit，无额外异常。 */
     private fun showTrackPage() {
         onTrackPage = true
         binding.pickerHeader.visibility = View.GONE
@@ -529,6 +531,27 @@ class MainActivity : Activity() {
             renderEmptyState()
         }
         renderEditActions(trackAdapter.checkedCount)
+        locateTrack()
+    }
+
+    /** 等待列表布局后按当前排序居中显示播放行，无记录则回到顶部。@return Unit，无异常。 */
+    private fun locateTrack() {
+        val list = binding.trackList
+        if (playback == null || trackAdapter.count == 0) return
+        list.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            /** 布局完成后仅定位一次。@return 位置改变时等待下一帧绘制，无异常。 */
+            override fun onPreDraw(): Boolean {
+                list.viewTreeObserver.removeOnPreDrawListener(this)
+                if (!sheetOpen || !onTrackPage || !list.isShown) return true
+                val rowHeight = list.getChildAt(0)?.height ?: return true
+                val key = playingKey()
+                val index = (0 until trackAdapter.count).firstOrNull { trackAdapter.getItem(it).key == key } ?: 0
+                val center = (list.height - list.paddingTop - list.paddingBottom - rowHeight) / 2
+                list.setSelectionFromTop(index, if (index == 0) 0 else center.coerceAtLeast(0))
+                return false
+            }
+        })
+        list.invalidate()
     }
 
     /** 恢复目标列表并显示曲目。@param id 本地列表标识 @return Unit，无异常。 */

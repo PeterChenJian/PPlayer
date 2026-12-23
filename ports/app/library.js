@@ -1,7 +1,7 @@
-// ports/app/library.js v1.9.9 | author: Peter | copyright (c) 2026 Peter
+// ports/app/library.js v1.9.17 | author: Peter | copyright (c) 2026 Peter
 // created: 2026-12-15T19:20:51+08:00
-// updated: 2026-12-17T09:15:30+08:00
-// desc: 渐进导入时追加可播放曲目，完成后恢复列表排序和播放位置。
+// updated: 2026-12-23T13:43:06+08:00
+// desc: 打开列表时居中显示当前曲目，常规刷新保留手动滚动位置。
 
 /** Resolve a UI element. @param {string} id DOM id. @returns {HTMLElement|null} Element. @throws None. */
 const $ = (id) => document.getElementById(id)
@@ -271,7 +271,7 @@ function listPlayButton(id, title) {
   play.disabled = !queueOf(id).length
   return play
 }
-/** Present phone playlist cards before the track view and keep desktop tools inline. @returns {void} @throws None. */
+/** Open the selected playlist at its saved track on phones and desktops. @returns {void} @throws None. */
 function localView() {
   const l = currentList(),
     tools = $('tools'),
@@ -288,7 +288,7 @@ function localView() {
         editing = false
         selected.clear()
         save()
-        renderList()
+        renderList(true)
       },
     ),
     button(
@@ -327,7 +327,7 @@ function localView() {
         selected.clear()
         picking = false
         save()
-        renderList()
+        renderList(true)
       }, i, list.id === db.list)
       entry.classList.add('playlist-card')
       entry.firstChild.textContent = Array.from(listName(list))[0]
@@ -444,12 +444,24 @@ function appendTrack(l, track, i) {
     r.append(check)
   }
 }
-/** Rebuild the library preserving scroll position. @returns {void} @throws None. */
-function renderList() {
+/** Center the highlighted track within the list only, clamping at either end. @returns {void} @throws None. */
+function locateTrack() {
+  const rows = $('rows')
+  const track = rows.querySelector('.row.active:not(.playlist-card)')
+  if (!track) {
+    rows.scrollTop = 0
+    return
+  }
+  const rect = track.getBoundingClientRect()
+  rows.scrollTop += rect.top - rows.getBoundingClientRect().top - rows.clientTop + (rect.height - rows.clientHeight) / 2
+}
+/** Rebuild the library. @param {boolean} locate Center the current track on entry, otherwise preserve browsing. @returns {void} @throws None. */
+function renderList(locate = false) {
   const pos = $('rows').scrollTop
   for (const id of ['tools', 'rows', 'foot']) $(id).replaceChildren()
   localView()
-  $('rows').scrollTop = pos
+  if (locate) locateTrack()
+  else $('rows').scrollTop = pos
 }
 /** Open the phone picker or reveal the desktop sidebar. @param {string} next Section key. @returns {void} @throws None. */
 function panel(next) {
@@ -457,6 +469,5 @@ function panel(next) {
   if (next === 'local') switchList(currentList().id)
   document.body.classList.remove('collapsed')
   document.body.classList.toggle('panel', overlay())
-  $('rows').scrollTop = 0
-  renderList()
+  renderList(true)
 }

@@ -1,7 +1,7 @@
-// ports/app/player.js v1.9.16 | author: Peter | copyright (c) 2026 Peter
+// ports/app/player.js v1.9.17 | author: Peter | copyright (c) 2026 Peter
 // created: 2026-12-15T19:20:51+08:00
-// updated: 2026-12-22T18:11:40+08:00
-// desc: 按输出采样率划分桌面频谱，让黄色高音柱响应常见压缩音频的高频变化。
+// updated: 2026-12-23T13:43:06+08:00
+// desc: 展开桌面侧栏及首次恢复队列时定位到正在播放或暂停的文件。
 
 const audio = $('audio'),
   repeatKeys = ['repeat_off', 'repeat_all', 'repeat_one', 'repeat_shuffle']
@@ -353,7 +353,7 @@ function step(delta, auto = false) {
   n = (n + tracks.length) % tracks.length
   load(db.list, tracks[n].id, true)
 }
-/** Dispatch playback actions or toggle the desktop sidebar without rebuilding it. @param {string} key Action. @returns {void} @throws None. */
+/** Dispatch playback actions or locate the current track when reopening the sidebar. @param {string} key Action. @returns {void} @throws None. */
 function command(key) {
   if (key === 'toggle') {
     if (!current()) return panel('local')
@@ -373,7 +373,7 @@ function command(key) {
     refresh()
   } else if (key === 'queue') {
     if (overlay()) return panel('local')
-    document.body.classList.toggle('collapsed')
+    if (!document.body.classList.toggle('collapsed')) locateTrack()
   }
 }
 /** Apply native events to the still-current generation. @param {object} e Host event. @returns {void} @throws None. */
@@ -444,7 +444,7 @@ function attachPrivacyPolicy() {
   footer.prepend(policy)
 }
 
-/** Bind the device layout, privacy reader, work identity and playback controls. @returns {Promise<void>} Ready. @throws Error if native host is unavailable. */
+/** Bind controls and position the initially visible playlist at the restored track. @returns {Promise<void>} Ready. @throws Error if native host is unavailable. */
 async function boot() {
   if (window.pplayerDevice === 'phone') usePhoneLayout()
   host.listen(nativeEvent)
@@ -591,7 +591,9 @@ async function boot() {
   }
   window.addEventListener('pagehide', flush)
   document.addEventListener('visibilitychange', () => { if (document.hidden) flush() })
-  await switchList(db.list, true)
+  const restoring = switchList(db.list, true)
+  if (!overlay()) locateTrack()
+  await restoring
   if (apple) await host.call('ready')
 }
 boot().catch((e) => {

@@ -1,7 +1,7 @@
-// TrackAdapter.kt v1.9.8 | author: Peter | copyright (c) 2026 Peter
+// TrackAdapter.kt v1.9.17 | author: Peter | copyright (c) 2026 Peter
 // created: 2026-12-13T15:00+08:00
-// updated: 2026-12-16T08:31:54+08:00
-// desc: 仅渲染本地音轨状态、选择和序号，删除缓存控件绑定。
+// updated: 2026-12-23T13:43:06+08:00
+// desc: 手机曲目标题也突出显示当前文件，暂停时保留标识。
 
 package net.tech30.pplayer
 
@@ -65,7 +65,7 @@ class TrackAdapter(private val context: Context) : BaseAdapter() {
     override fun isEnabled(position: Int): Boolean = !editMode || true
 
     /**
-     * 渲染本地曲目，平板额外显示桌面序号和当前曲目高亮。
+     * 渲染本地曲目并突出当前标题，平板额外显示桌面序号。
      *
      * @param position 行号
      * @param convertView 复用视图，可能为 null 或布局不符
@@ -94,9 +94,12 @@ class TrackAdapter(private val context: Context) : BaseAdapter() {
         val disabled = failure != null
         title.alpha = if (disabled) 0.4f else 1f
         subtitle.alpha = if (disabled) 0.55f else 1f
-        badge.visibility = if (track.key == playingKey) View.VISIBLE else View.INVISIBLE
-        if (context.resources.configuration.smallestScreenWidthDp >= 600) {
-            val selected = track.key == playingKey
+        val selected = track.key == playingKey
+        badge.visibility = if (selected) View.VISIBLE else View.INVISIBLE
+        if (context.resources.configuration.smallestScreenWidthDp < 600) {
+            @Suppress("DEPRECATION")
+            title.setTextColor(context.resources.getColor(if (selected) R.color.accent else R.color.text_primary))
+        } else {
             val tint = if (selected) 0xff62ead5.toInt() else 0xfff6f7fa.toInt()
             title.setTextColor(tint)
             badge.visibility = View.GONE
