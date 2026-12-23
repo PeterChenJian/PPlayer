@@ -1,7 +1,7 @@
-/* ports/app/style.css v1.9.18 | author: Peter | copyright (c) 2026 Peter
+/* ports/app/style.css v1.9.19 | author: Peter | copyright (c) 2026 Peter
    created: 2026-12-15T19:20:51+08:00
-   updated: 2026-12-23T14:26:32+08:00
-   desc: 按设备布局展示片头片尾面板、可拖动波形和应用范围。 */
+   updated: 2026-12-23T14:44:29+08:00
+   desc: 统一播放列表、排序与语言选择箭头的内边距，窄屏为文字预留空间。 */
 * {
   box-sizing: border-box;
 }
@@ -54,7 +54,7 @@ select {
 }
 button:hover,
 select:hover {
-  background: #ffffff0c;
+  background-color: #ffffff0c;
   color: white;
 }
 button:disabled {
@@ -82,6 +82,22 @@ select,
 option {
   background: #22232b;
   border-radius: 8px;
+}
+select {
+  -webkit-appearance: none;
+  appearance: none;
+  background-image: url("chevron-down.svg");
+  background-position: right 10px center;
+  background-repeat: no-repeat;
+  padding-right: 32px;
+  text-overflow: ellipsis;
+}
+@media (forced-colors: active) {
+  select {
+    appearance: auto;
+    background-image: none;
+    padding-right: 8px;
+  }
 }
 option {
   color: white;
@@ -438,6 +454,7 @@ aside {
   grid-template-columns: 1fr 1fr;
 }
 .library-field {
+  container-type: inline-size;
   position: relative;
   min-width: 0;
 }
@@ -496,6 +513,14 @@ aside {
 :is(.library-actions,.library-menu) :is(button,select):hover {
   background-color: #2b333b;
   border-color: #62ead566;
+}
+@container (max-width: 140px) {
+  .library-menu .library-field svg { display: none; }
+  .library-menu .library-field select { padding-left: 12px; }
+}
+@container (max-width: 96px) {
+  .library-actions .library-field svg { display: none; }
+  .library-actions .library-field select { padding-left: 10px; }
 }
 @media (max-width: 370px) {
   .library-actions {
