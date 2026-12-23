@@ -1,7 +1,7 @@
-// ports/app/player.js v1.9.24 | author: Peter | copyright (c) 2026 Peter
+// ports/app/player.js v1.9.25 | author: Peter | copyright (c) 2026 Peter
 // created: 2026-12-15T19:20:51+08:00
-// updated: 2026-12-23T15:37:45+08:00
-// desc: 向迷你窗口发送实测频谱与峰值，黑胶页也能独立显示。
+// updated: 2026-12-23T15:49:57+08:00
+// desc: 让桌面和 Apple 播放器的峰值停留后以每秒 30 格回落。
 
 const audio = $('audio'),
   repeatKeys = ['repeat_off', 'repeat_all', 'repeat_one', 'repeat_shuffle']
@@ -166,7 +166,7 @@ function playbackFailed(message) {
 }
 const eqHz = [50,100,160,250,315,400,500,750,1000,1500,2000,3000,4000,6000,8000,12000,16000]
 const eqLabels = eqHz.map(hz => hz >= 1000 ? hz/1000 + 'K' : String(hz)).concat('HIGH')
-const eqRows = 63
+const eqRows = 63, peakRowsPerMs = 0.030
 
 /** Map center frequencies to logarithmic midpoints and keep HIGH as a separate treble measurement.
  * @param {number} sampleRate Output Hz. @param {number} bins FFT bin count.
@@ -185,12 +185,12 @@ function spectrumRanges(sampleRate, bins) {
   return ranges
 }
 
-/** Hold one column for 200 ms, then drop its marker at 19 rows per second.
+/** Hold one column for 200 ms, then drop its marker at 30 rows per second.
  * @param {number} i Column. @param {number} rows Live height. @param {number} now Frame time in ms.
  * @param {number} previous Previous frame time in ms. @returns {number} Marker height. @throws None. */
 function updatePeak(i, rows, now, previous) {
   const elapsed = Math.max(0,now-Math.max(previous,holdUntil[i]))
-  const next = peakRows[i] - elapsed * 0.019
+  const next = peakRows[i] - elapsed * peakRowsPerMs
   if (rows >= next) {
     peakRows[i] = rows
     holdUntil[i] = now + 200
@@ -198,7 +198,7 @@ function updatePeak(i, rows, now, previous) {
   return peakRows[i]
 }
 
-/** Sample once for both displays and throttle mini frames to 20 Hz, always sending the final idle frame.
+/** Apply the same peak descent after pausing, sample once for both displays and throttle mini frames to 20 Hz, always sending the final idle frame.
  * @param {number} now Animation timestamp. @returns {void} @throws None. */
 function spectrum(now) {
   raf = 0
@@ -209,7 +209,7 @@ function spectrum(now) {
   if (playing && fft) fft.getByteFrequencyData(samples)
   const scale = Math.max(0, Math.min(1, 1 - (now - pauseAt) / 500))
   const elapsed = lastFrame ? Math.max(0, now - lastFrame) : 0
-  const drop = Math.max(0, now - pauseAt - 200) * 0.019
+  const drop = Math.max(0, now - pauseAt - 200) * peakRowsPerMs
   let visiblePeak = false
   const narrow = Math.min(canvas.clientWidth, canvas.clientHeight*840/520) < 450
   g.textAlign = 'center'

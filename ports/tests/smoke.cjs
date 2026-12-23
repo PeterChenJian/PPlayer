@@ -1,7 +1,7 @@
-// ports/tests/smoke.cjs v1.9.24 | author: Peter | copyright (c) 2026 Peter
+// ports/tests/smoke.cjs v1.9.25 | author: Peter | copyright (c) 2026 Peter
 // created: 2026-12-15T19:20:51+08:00
-// updated: 2026-12-23T15:40:53+08:00
-// desc: 采集多个实际帧验证迷你频谱在黑胶页随音频变化，暂停后回到底线。
+// updated: 2026-12-23T15:49:57+08:00
+// desc: 按每秒 30 格验证播放和暂停时的独立峰值回落速度。
 
 const fs = require('node:fs/promises')
 const path = require('node:path')
@@ -9,7 +9,7 @@ const assert = require('node:assert/strict')
 /** Wait for the renderer. @param {number} n Milliseconds. @returns {Promise<void>} Timer. @throws None. */
 const delay = (n) => new Promise((r) => setTimeout(r, n))
 /**
- * Exercise live mini spectrum updates on vinyl, paused marker timing, independent peak holds, timed drops and labeled spectrum bands, trim boundaries and playlist centering, treble rendering, iPhone X safe areas, the privacy reader, work identity, playback, tablet columns and both phone orientations in an isolated profile.
+ * Exercise live mini spectrum updates on vinyl, 30-row-per-second peak decay while playing and paused, independent peak holds, timed drops and labeled spectrum bands, trim boundaries and playlist centering, treble rendering, iPhone X safe areas, the privacy reader, work identity, playback, tablet columns and both phone orientations in an isolated profile.
  * @param {Electron.BrowserWindow} win Test window.
  * @param {Function} mini Mini window accessor.
  * @param {Electron.App} app Test runtime.
@@ -115,7 +115,7 @@ module.exports = async function smoke(win, mini, app, native) {
           updatePeak(1,1,1350,1150),updatePeak(0,52,2250,2200)]
       } finally { peakRows.set(previousPeaks); holdUntil.set(timers) }
     })()`)
-    assert.deepEqual(held,[50,35,50,31,35,52])
+    assert.deepEqual(held,[50,35,50,20,35,52])
     const treble = await run(`(() => {
       const original = fft.getByteFrequencyData
       const previous = levels.slice(), peaks = peakRows.slice(), timers = holdUntil.slice(), stamp = lastFrame
@@ -156,7 +156,7 @@ module.exports = async function smoke(win, mini, app, native) {
         spectrum(performance.now())
       }
     })()`)
-    assert.deepEqual(pausedMarkers, [50,31,12,0])
+    assert.deepEqual(pausedMarkers, [50,20,0,0])
     await delay(720)
     await snap('paused-peaks')
     await wait('!raf')

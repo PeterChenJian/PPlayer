@@ -1,7 +1,7 @@
-// PlayerStage.kt v1.9.22 | author: Peter | copyright (c) 2026 Peter
+// PlayerStage.kt v1.9.25 | author: Peter | copyright (c) 2026 Peter
 // created: 2026-12-15T09:37:00+08:00
-// updated: 2026-12-23T15:18:48+08:00
-// desc: 在小屏单行保留 HIGH，并让暂停峰值独立缓降。
+// updated: 2026-12-23T15:49:57+08:00
+// desc: 保留峰值停留时间，将播放和暂停时的回落速度统一提高至每秒 30 格。
 
 package net.tech30.pplayer
 
@@ -17,6 +17,8 @@ import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.widget.FrameLayout
 import kotlin.math.*
+
+internal const val PEAK_ROWS_PER_MS = .030f
 
 class PlayerStage(context: Context, attrs: AttributeSet) : FrameLayout(context, attrs) {
     private val prefs = context.getSharedPreferences("stage", Context.MODE_PRIVATE)
@@ -213,7 +215,7 @@ class PlayerStage(context: Context, attrs: AttributeSet) : FrameLayout(context, 
     }
 
     /**
-     * 各列峰值独立保持 200 毫秒再每秒下降 19 格，暂停时重新保持，小屏单行保留 HIGH。
+     * 各列峰值独立保持 200 毫秒再每秒下降 30 格，暂停时重新保持，小屏单行保留 HIGH。
      * @param canvas 频谱页画布
      * @return Unit，无异常，采样失败时不显示虚构频率
      */
@@ -225,7 +227,7 @@ class PlayerStage(context: Context, attrs: AttributeSet) : FrameLayout(context, 
         val scale = if (running) 1f else fallStartMs?.let {
             (1f - (now - it) / 500f).coerceIn(0f, 1f)
         } ?: 0f
-        val drop = fallStartMs?.let { (now - it - 200L).coerceAtLeast(0L) * .019f } ?: 0f
+        val drop = fallStartMs?.let { (now - it - 200L).coerceAtLeast(0L) * PEAK_ROWS_PER_MS } ?: 0f
         var visiblePeak = false
         val w = min(width * .92f, height * 1.28f)
         val col = w / levels.size
@@ -254,7 +256,7 @@ class PlayerStage(context: Context, attrs: AttributeSet) : FrameLayout(context, 
                 val target = if (live) 1f + 2.2f * ln(1f + power) else 0f
                 levels[i] = max(levels[i] - elapsed * .020f, target.coerceIn(0f, 21f))
                 val fallingMs = (now - max(lastFrame,holdUntil[i])).coerceAtLeast(0L)
-                val nextPeak = peaks[i] - fallingMs * .019f
+                val nextPeak = peaks[i] - fallingMs * PEAK_ROWS_PER_MS
                 val rowsNow = levels[i] * 3f
                 if (rowsNow >= nextPeak) {
                     peaks[i] = rowsNow

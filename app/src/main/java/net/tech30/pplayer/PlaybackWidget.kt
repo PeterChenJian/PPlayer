@@ -1,7 +1,7 @@
-// PlaybackWidget.kt v1.9.24 | author: Peter | copyright (c) 2026 Peter
+// PlaybackWidget.kt v1.9.25 | author: Peter | copyright (c) 2026 Peter
 // created: 2026-12-15T15:03:55+08:00
-// updated: 2026-12-23T15:37:45+08:00
-// desc: 根据播放状态切换组件频谱，取消封面读取以免覆盖频谱。
+// updated: 2026-12-23T15:55:18+08:00
+// desc: 跟踪已安装组件与播放器，刷新按钮时保留同一音轨的频谱画面。
 
 package net.tech30.pplayer
 
@@ -13,6 +13,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.widget.RemoteViews
+
 /** 由应用和桌面共同读取的本地续播信息。 */
 internal data class PlaybackResume(
     val tracks: List<Track>, val index: Int, val position: Int, val duration: Int,
@@ -51,7 +52,7 @@ internal data class PlaybackResume(
 
 class PlaybackWidget : AppWidgetProvider() {
     /**
-     * 新增或重建组件时，恢复曲名与频谱状态。
+     * 新增或重建组件时，恢复曲名并接入当前音轨的实时采样。
      * @param context 接收广播的上下文
      * @param appWidgetManager 系统组件管理器
      * @param appWidgetIds 本次需要更新的实例
@@ -63,15 +64,25 @@ class PlaybackWidget : AppWidgetProvider() {
         }
         latest = state
         appWidgetManager.updateAppWidget(appWidgetIds, render(context, state))
+        WidgetMeter.bind(context, engine, state.track)
+    }
+
+    /** 最后一个桌面组件移除时终止采样。
+     * @param context 广播上下文
+     * @return Unit，无异常
+     */
+    override fun onDisabled(context: Context) {
+        WidgetMeter.bind(context, null, null)
     }
 
     private data class State(val track: Track?, val playing: Boolean, val loading: Boolean = false)
 
     companion object {
         private var latest: State? = null
+        private var engine: PPlayer? = null
 
         /**
-         * 保留标题与播控状态，在已添加组件时同步频谱。
+         * 保留标题与播控状态，仅在组件存在时绑定实际播放的音轨。
          * @param service 当前播放服务
          * @param playing 是否处于播放或缓冲状态
          * @return Unit，无额外异常
@@ -81,7 +92,9 @@ class PlaybackWidget : AppWidgetProvider() {
             latest = state
             val manager = AppWidgetManager.getInstance(service)
             val ids = manager.getAppWidgetIds(ComponentName(service, PlaybackWidget::class.java))
+            engine = service.player.takeIf { playing && !state.loading }
             if (ids.isNotEmpty()) manager.updateAppWidget(ids, render(service, state))
+            WidgetMeter.bind(service, engine, state.track.takeIf { ids.isNotEmpty() })
         }
 
         /**
@@ -98,7 +111,7 @@ class PlaybackWidget : AppWidgetProvider() {
         }
 
         /**
-         * 按播放器语言绑定播放或待机频谱、标题和五键播控，空列表引导用户打开应用。
+         * 绑定同曲最后一帧以避免暂停时闪烁，同步播放器语言、标题和五键播控，空列表引导用户打开应用。
          * @param context 组件或播放服务上下文
          * @param state 当前播放快照
          * @return 可供桌面启动器展示的 RemoteViews，无额外异常
@@ -119,8 +132,9 @@ class PlaybackWidget : AppWidgetProvider() {
                 setContentDescription(R.id.widgetPrevious, ui.getString(R.string.previous))
                 setContentDescription(R.id.widgetNext, ui.getString(R.string.next))
                 setTextViewText(R.id.widgetTitle, state.track?.displayTitle(ui) ?: ui.getString(R.string.empty_list_cannot_play))
-                setImageViewResource(R.id.widgetOpen,
-                    if (state.playing && !state.loading) R.drawable.widget_cover else R.drawable.widget_idle)
+                val frame = WidgetMeter.snapshot(state.track)
+                if (frame == null) setImageViewResource(R.id.widgetOpen, R.drawable.widget_idle)
+                else setImageViewBitmap(R.id.widgetOpen, frame)
                 setViewVisibility(R.id.widgetLoading, if (state.loading) android.view.View.VISIBLE else android.view.View.GONE)
                 setImageViewResource(R.id.widgetToggle, when {
                     state.loading -> android.R.color.transparent
