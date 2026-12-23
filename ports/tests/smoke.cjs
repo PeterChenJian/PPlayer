@@ -1,7 +1,7 @@
-// ports/tests/smoke.cjs v1.9.20 | author: Peter | copyright (c) 2026 Peter
+// ports/tests/smoke.cjs v1.9.21 | author: Peter | copyright (c) 2026 Peter
 // created: 2026-12-15T19:20:51+08:00
-// updated: 2026-12-23T15:03:36+08:00
-// desc: 核验频率刻度、不同采样率的分段、黄色高音柱及暂停回落。
+// updated: 2026-12-23T15:06:14+08:00
+// desc: 验证每列峰值独立保持、回落、刷新及暂停清零。
 
 const fs = require('node:fs/promises')
 const path = require('node:path')
@@ -9,7 +9,7 @@ const assert = require('node:assert/strict')
 /** Wait for the renderer. @param {number} n Milliseconds. @returns {Promise<void>} Timer. @throws None. */
 const delay = (n) => new Promise((r) => setTimeout(r, n))
 /**
- * Exercise labeled spectrum bands, trim boundaries and playlist centering, treble rendering, iPhone X safe areas, the privacy reader, work identity, playback, tablet columns and both phone orientations in an isolated profile.
+ * Exercise independent peak holds, timed drops and labeled spectrum bands, trim boundaries and playlist centering, treble rendering, iPhone X safe areas, the privacy reader, work identity, playback, tablet columns and both phone orientations in an isolated profile.
  * @param {Electron.BrowserWindow} win Test window.
  * @param {Function} mini Mini window accessor.
  * @param {Electron.App} app Test runtime.
@@ -93,9 +93,21 @@ module.exports = async function smoke(win, mini, app, native) {
       }
     }
     assert.equal(await run("eqLabels.join(' ')"),'50 100 160 250 315 400 500 750 1K 1.5K 2K 3K 4K 6K 8K 12K 16K HIGH')
+    const held = await run(`(() => {
+      const previousPeaks = peakRows.slice(), timers = holdUntil.slice()
+      try {
+        peakRows.fill(0)
+        holdUntil.fill(0)
+        const first = updatePeak(0,50,1000,900)
+        const second = updatePeak(1,35,1150,1100)
+        return [first,second,updatePeak(0,1,1200,1000),updatePeak(0,1,2200,1200),
+          updatePeak(1,1,1350,1150),updatePeak(0,52,2250,2200)]
+      } finally { peakRows.set(previousPeaks); holdUntil.set(timers) }
+    })()`)
+    assert.deepEqual(held,[50,35,50,31,35,52])
     const treble = await run(`(() => {
       const original = fft.getByteFrequencyData
-      const previous = levels.slice()
+      const previous = levels.slice(), peaks = peakRows.slice(), timers = holdUntil.slice(), stamp = lastFrame
       const draw = (hz) => {
         fft.getByteFrequencyData = data => {
           data.fill(0)
@@ -107,7 +119,7 @@ module.exports = async function smoke(win, mini, app, native) {
         return [...$('eq').getContext('2d').getImageData(818, 308, 1, 1).data]
       }
       try { return [draw(1000), draw(10000)] }
-      finally { fft.getByteFrequencyData = original; levels = previous }
+      finally { fft.getByteFrequencyData = original; levels = previous; peakRows.set(peaks); holdUntil.set(timers); lastFrame=stamp }
     })()`)
     assert.deepEqual(treble, [[30, 48, 54, 255], [255, 220, 50, 255]])
     assert.equal(await run('levels.length===18 && Math.max(...levels)>2'), true)

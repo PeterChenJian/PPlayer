@@ -1,7 +1,7 @@
-// ports/app/player.js v1.9.20 | author: Peter | copyright (c) 2026 Peter
+// ports/app/player.js v1.9.21 | author: Peter | copyright (c) 2026 Peter
 // created: 2026-12-15T19:20:51+08:00
-// updated: 2026-12-23T15:03:36+08:00
-// desc: 按中心频率绘制 17 段频谱和独立 HIGH 汇总柱，降低每格高度并标注频率。
+// updated: 2026-12-23T15:06:14+08:00
+// desc: 使用帧时间控制频谱主柱和峰值线的不同下降速度。
 
 const audio = $('audio'),
   repeatKeys = ['repeat_off', 'repeat_all', 'repeat_one', 'repeat_shuffle']
@@ -16,6 +16,9 @@ let generation = 0,
   samples,
   bandRanges,
   lastWrite = 0
+const peakRows = new Float32Array(18)
+const holdUntil = new Float64Array(18)
+let lastFrame = 0
 let levels = Array(18).fill(0),
   pauseAt = -1000,
   raf = 0,
@@ -115,7 +118,7 @@ function refresh() {
   progress()
 }
 /**
- * Keep a pending play request during buffering while suspending the disc and spectrum.
+ * Freeze the visible spectrum for linear fade and reset peak holds when playback resumes.
  * @param {boolean} active Actual playback. @param {boolean} requested Play or resume requested.
  * @returns {void} No change on duplicate events. @throws DOMException if local storage is full.
  */
@@ -124,6 +127,12 @@ function stateChanged(active, requested = active) {
   if (playing && !active) {
     pauseAt = performance.now()
     falling = [...levels]
+  }
+  if (active && !playing) {
+    levels.fill(0)
+    peakRows.fill(0)
+    holdUntil.fill(0)
+    lastFrame = 0
   }
   playing = active
   wanted = requested
@@ -176,7 +185,20 @@ function spectrumRanges(sampleRate, bins) {
   return ranges
 }
 
-/** Render measured levels, thinner segments and centered frequency captions.
+/** Hold one column for 200 ms, then drop its marker at 19 rows per second.
+ * @param {number} i Column. @param {number} rows Live height. @param {number} now Frame time in ms.
+ * @param {number} previous Previous frame time in ms. @returns {number} Marker height. @throws None. */
+function updatePeak(i, rows, now, previous) {
+  const elapsed = Math.max(0,now-Math.max(previous,holdUntil[i]))
+  const next = peakRows[i] - elapsed * 0.019
+  if (rows >= next) {
+    peakRows[i] = rows
+    holdUntil[i] = now + 200
+  } else peakRows[i] = next
+  return peakRows[i]
+}
+
+/** Draw the fast spectrum and an independently falling peak marker per band.
  * @param {number} now Animation timestamp. @returns {void} @throws None. */
 function spectrum(now) {
   raf = 0
@@ -185,6 +207,7 @@ function spectrum(now) {
   g.clearRect(0, 0, 840, 520)
   if (playing && fft) fft.getByteFrequencyData(samples)
   const scale = Math.max(0, Math.min(1, 1 - (now - pauseAt) / 500))
+  const elapsed = lastFrame ? Math.max(0, now - lastFrame) : 0
   const narrow = Math.min(canvas.clientWidth, canvas.clientHeight*840/520) < 450
   g.textAlign = 'center'
   g.font = narrow ? '600 23px system-ui' : '600 17px system-ui'
@@ -197,9 +220,11 @@ function spectrum(now) {
         for (let k = start; k < end; k++) peak = Math.max(peak, samples[k])
       }
       const value = apple ? (nativeLevels?.[i] ?? 0) : peak / 255
-      levels[i] = Math.max(levels[i] - 0.7, Math.min(44, Math.max(1, value * 44)))
+      levels[i] = Math.max(levels[i] - elapsed * 0.042, Math.min(44, Math.max(1, value * 44)))
     }
-    const count = Math.round((playing ? levels[i] : (falling[i] || 0) * scale) * eqRows / 44)
+    const rows = (playing ? levels[i] : (falling[i] || 0) * scale) * eqRows / 44
+    const count = Math.round(rows)
+    const marker = Math.round(playing ? updatePeak(i,rows,now,lastFrame) : peakRows[i]*scale)
     const x = i * 47
     for (let j = 0; j < eqRows; j++) {
       g.fillStyle = j >= count ? '#1e3036' : high ? '#ffdc32' : 'rgb(' + Math.min(255, 7*j) + ',232,250)'
@@ -210,9 +235,14 @@ function spectrum(now) {
         g.globalAlpha = 1
       }
     }
+    if (marker > 1) {
+      g.fillStyle = high ? '#fff092' : '#f3feff'
+      g.fillRect(x,390-marker*6,39,3)
+    }
     g.fillStyle = high ? '#ffdc32' : '#c6d6de'
     g.fillText(eqLabels[i],x+19.5,narrow ? 465+(i%2)*30 : 475,high ? 40 : 43)
   }
+  lastFrame = now
   if (playing || scale > 0) raf = requestAnimationFrame(spectrum)
 }
 let nativeLevels = null
@@ -331,6 +361,7 @@ async function start() {
     if (!ctx) {
       ctx = new AudioContext()
       fft = ctx.createAnalyser()
+      fft.smoothingTimeConstant = 0.48
       fft.fftSize = ctx.sampleRate > 96000 ? 8192 : ctx.sampleRate > 48000 ? 4096 : 2048
       samples = new Uint8Array(fft.frequencyBinCount)
       bandRanges = spectrumRanges(ctx.sampleRate, fft.frequencyBinCount)

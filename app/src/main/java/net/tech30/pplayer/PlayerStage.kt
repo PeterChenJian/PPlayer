@@ -1,7 +1,7 @@
-// PlayerStage.kt v1.9.20 | author: Peter | copyright (c) 2026 Peter
+// PlayerStage.kt v1.9.21 | author: Peter | copyright (c) 2026 Peter
 // created: 2026-12-15T09:37:00+08:00
-// updated: 2026-12-23T15:03:36+08:00
-// desc: 根据音频会话采样率标注频谱，用更薄的格子保持原柱宽和线性回落。
+// updated: 2026-12-23T15:06:14+08:00
+// desc: 为 Android 频谱绘制独立保持和缓降的峰值线。
 
 package net.tech30.pplayer
 
@@ -51,6 +51,8 @@ class PlayerStage(context: Context, attrs: AttributeSet) : FrameLayout(context, 
         typeface = android.graphics.Typeface.DEFAULT_BOLD
     }
     private val peaks = FloatArray(levels.size)
+    private val holdUntil = LongArray(levels.size)
+    private var lastFrame = 0L
     private var fallStartMs: Long? = null
 
     /** 根据所选页面更新辅助功能提示。返回 Unit，无异常。 */
@@ -119,7 +121,7 @@ class PlayerStage(context: Context, attrs: AttributeSet) : FrameLayout(context, 
     }
 
     /**
-     * 绑定音频会话并按采样率划分频点，停止时记录线性回落的起点。
+     * 绑定音频会话并按采样率划分频点，开始或换源时清除峰值计时。
      * @param playing 是否需要动态频谱
      * @param id 已获授权的会话号，零表示不采样
      * @return Unit，无异常，效果器不可用时内部降级
@@ -127,9 +129,11 @@ class PlayerStage(context: Context, attrs: AttributeSet) : FrameLayout(context, 
     fun listen(playing: Boolean, id: Int) {
         val next = if (playing && id > 0) id else 0
         if (running == playing && session == next) return
-        if (playing && !running) {
+        if (playing && (!running || session != next)) {
             levels.fill(0f)
             peaks.fill(0f)
+            holdUntil.fill(0L)
+            lastFrame = 0L
         }
         running = playing
         session = next
@@ -209,13 +213,14 @@ class PlayerStage(context: Context, attrs: AttributeSet) : FrameLayout(context, 
     }
 
     /**
-     * 按中心频率绘制薄条、倒影及刻度，黄色 HIGH 单独统计高频，暂停时线性回落。
+     * 各列峰值独立保持 200 毫秒再每秒下降 19 格，暂停后与主柱同步线性归零。
      * @param canvas 频谱页画布
      * @return Unit，无异常，采样失败时不显示虚构频率
      */
     private fun drawSpectrum(canvas: Canvas) {
         val live = running && runCatching { effect?.getFft(fft) == Visualizer.SUCCESS }.getOrDefault(false)
         val now = SystemClock.uptimeMillis()
+        val elapsed = if (lastFrame == 0L) 0L else now-lastFrame
         // 暂停期间保留原始高度，每帧只按经过时间缩放，避免矮柱提前消失。
         val scale = if (running) 1f else fallStartMs?.let {
             (1f - (now - it) / 500f).coerceIn(0f, 1f)
@@ -245,12 +250,18 @@ class PlayerStage(context: Context, attrs: AttributeSet) : FrameLayout(context, 
                 }
                 start = end
                 val target = if (live) 1f + 2.2f * ln(1f + power) else 0f
-                levels[i] = max(levels[i] - .65f, target.coerceIn(0f, 21f))
-                peaks[i] = max(levels[i], peaks[i] - .14f)
+                levels[i] = max(levels[i] - elapsed * .020f, target.coerceIn(0f, 21f))
+                val fallingMs = (now - max(lastFrame,holdUntil[i])).coerceAtLeast(0L)
+                val nextPeak = peaks[i] - fallingMs * .019f
+                val rowsNow = levels[i] * 3f
+                if (rowsNow >= nextPeak) {
+                    peaks[i] = rowsNow
+                    holdUntil[i] = now + 200
+                } else peaks[i] = nextPeak
             }
             val treble = i == levels.lastIndex
             val lit = (levels[i] * 3 * scale).roundToInt()
-            val peak = (peaks[i] * 3 * scale).roundToInt()
+            val peak = (peaks[i] * scale).roundToInt()
             val left = (width - w) / 2 + i * col + col * .08f
             val right = left + col * .84f
             for (j in 0 until rows) {
@@ -258,8 +269,6 @@ class PlayerStage(context: Context, attrs: AttributeSet) : FrameLayout(context, 
                 paint.color = when {
                     j < lit && treble -> 0xffffdc32.toInt()
                     j < lit -> Color.rgb((255 * j / 30).coerceAtMost(255), min(255, 219 + j * 2), 250)
-                    j < peak && treble -> 0xff806914.toInt()
-                    j < peak -> 0xff075166.toInt()
                     else -> 0xff09262e.toInt()
                 }
                 canvas.drawRect(left, y - row * .67f, right, y, paint)
@@ -268,6 +277,11 @@ class PlayerStage(context: Context, attrs: AttributeSet) : FrameLayout(context, 
                     canvas.drawRect(left, baseline + (j + .33f) * row, right, baseline + (j + 1) * row, paint)
                 }
             }
+            if (peak > 1) {
+                val y = baseline - row * peak
+                paint.color = if (treble) 0xfffff092.toInt() else 0xfff3feff.toInt()
+                canvas.drawRect(left, y - row * .5f, right, y, paint)
+            }
             caption.color = if (treble) 0xffffdc32.toInt() else 0xffc6d6de.toInt()
             caption.textSize = font
             caption.textScaleX = 1f
@@ -275,6 +289,7 @@ class PlayerStage(context: Context, attrs: AttributeSet) : FrameLayout(context, 
             val y = captionY + if (narrow && i%2 == 1) font * 1.3f else 0f
             canvas.drawText(labels[i], (left+right)/2, y, caption)
         }
+        lastFrame = now
         if (running) postInvalidateDelayed(33) else if (scale > 0f) postInvalidateOnAnimation()
     }
 }
